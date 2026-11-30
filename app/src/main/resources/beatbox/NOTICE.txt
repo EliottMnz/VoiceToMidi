@@ -1,0 +1,25 @@
+Amateur Vocal Percussion / AVP-LVT Vocal Percussion Dataset
+Auteur du dépôt : Alejandro Delgado Luezas (2021).
+DOI : https://doi.org/10.5281/zenodo.5578744
+Licence : Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Le fichier default_model.csv contient des descripteurs numériques dérivés de
+la partie AVP Personal (sons de 28 participants). Aucun audio du corpus n'est
+embarqué dans l'application. Modification : segmentation, extraction de MFCC,
+descripteurs de timbre et de durée ; sélection de douze exemples par fichier
+pour les participants d'entraînement.
+
+Séparation par personne : 21 participants d'entraînement ; les 7 participants
+dont le numéro est divisible par 4 sont réservés au test. Le corpus annote
+kick, snare, hi-hat fermé et hi-hat ouvert. Il n'annote pas de crash vocale.
+La crash générique est donc une hypothèse heuristique à faible confiance ;
+un apprentissage personnel des cinq sons est recommandé.
+
+Références de méthode :
+BeatBox: End-User Interactive Definition and Training of Recognizers for
+Percussive Vocalizations, AVI 2014, https://homes.cs.washington.edu/~jfogarty/publications/avi2014.pdf
+A New Dataset for Amateur Vocal Percussion Analysis, Delgado et al., 2019,
+https://arxiv.org/abs/2009.11737
+
+Recalcul du modèle : même répartition de participants et mêmes 34 descripteurs ; ajout d'une condition de séparation d'enveloppe pour ne pas redécouper les queues bruitées en plusieurs attaques. Aucun enregistrement personnel de l'utilisateur n'est inclus.

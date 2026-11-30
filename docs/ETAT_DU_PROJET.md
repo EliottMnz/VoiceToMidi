@@ -389,3 +389,9 @@ Le métronome Mélodie conserve son clic de bruit existant. Metronome(beatboxTon
 Cette réjection agit sur des fréquences étroites, jamais par suppression des fenêtres autour des temps : les coups joués exactement sur le métronome restent analysés. Les caractéristiques des anciens profils restent compatibles, mais des timbres très étroits près des fréquences retirées peuvent être atténués. Le filtrage n'est pas une annulation d'écho acoustique complète : distorsion, volume des haut-parleurs et acoustique réels restent à tester sur l'appareil de l'utilisateur.
 
 Tests ajoutés : clics forts avec écho sans note détectée, vraies percussions superposées aux clics conservées, dérive de fréquence ±40 Hz et continuité exacte entre blocs. Le test Android guidé vérifie aussi la préécoute du tempo, sa mise à jour en BPM et son arrêt. Les anciennes mesures de corpus restent des mesures d'analyse de fichiers ; elles ne valident pas une isolation acoustique complète sur un téléphone.
+
+### Sensibilité adaptée au micro des écouteurs
+
+Après passage de l'utilisateur à des écouteurs avec micro, le plancher des captures Beatbox passe de RMS 0,03 à 0,008 (pic minimal 0,01 au lieu de 0,0375). Cela s'applique au mode libre, Un par un et à l'apprentissage. Le seuil adaptatif de bruit, le filtrage du métronome et la protection contre les doubles déclenchements sont conservés. Les imports restent au seuil précédent. Un test contrôle qu'une snare faible auparavant rejetée passe désormais, tandis qu'une frappe encore plus faible reste filtrée. Le comportement réel dépend du niveau fourni par le micro des écouteurs.
+
+Le filtre du clic passe à trois étages de réjection de la fondamentale (Q=8), avec ses réjecteurs d'harmoniques inchangés. Cette adaptation accompagne le plancher 0,008 : dans le test contrôlé de clic fort désaccordé de ±40 Hz, le RMS résiduel maximal passe d'environ 0,0100 à 0,0018, sous le seuil d'ouverture abaissé.
