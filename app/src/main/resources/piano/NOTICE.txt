@@ -1,0 +1,5 @@
+Salamander Grand Piano V3 — Alexander Holm
+Source : https://github.com/sfzinstruments/SalamanderGrandPiano/tree/3382bf9496bba2486f5ab0de55a264d1dfc38404
+Remappage SFZ et accordage retuned : kinwie.
+Licence : Creative Commons Attribution 3.0 Unported — https://creativecommons.org/licenses/by/3.0/
+Adaptation VoiceToMidi : couche douce v4, sélection tous les 3 demi-tons, offsets et accordage retuned du SFZ, mono PCM16 à 44,1 kHz, filtrage 6,5 kHz, durée maximale de 8 s, retrait DC et fondus. Aucune affiliation ni approbation par l'auteur. Ces sons ne viennent pas de LABS.
