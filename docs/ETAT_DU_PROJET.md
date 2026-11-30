@@ -2,6 +2,8 @@
 
 *Mis à jour le 27 octobre 2026 (refonte de l'interface, écoute au piano, correction des notes, accueil à trois modes). Ce document s'adresse à un humain ou à un agent IA qui reprend le projet : il explique le but, ce qui existe, comment ça marche, comment c'est mesuré, et ce qui reste ouvert.*
 
+> **Mise à jour du 1er décembre 2026.** Les sections 1 à 9 décrivent la partie Mélodie telle qu'elle était le 27 octobre. Ce qui a été ajouté depuis est décrit dans les sections datées en bas du document et l'emporte en cas de contradiction : tempo par projet, mode Drums et Beatbox, piano échantillonné (l'écoute n'utilise plus le synthé MIDI d'Android), grille de temps, calage automatique activé par défaut, boucle de 4 mesures, transposition par octave et lecteur de projet flottant. Aujourd'hui : **169 tests JUnit sur PC** (`./gradlew testDebugUnitTest`), dont 7 ignorés exprès (mesures sur des jeux de données externes).
+
 ---
 
 ## 1. Le but
@@ -16,7 +18,7 @@ Contraintes qui guident tous les choix :
 
 ## 2. Ce que fait l'appli aujourd'hui
 
-L'accueil propose trois modes : **Mélodie** (tout ce qui suit), **Composition** et **Drums** (annoncé, vide pour l'instant). La Composition contient des **projets**, sauvegardés sur le téléphone (`projets.json`, via `ProjectJson`). Un projet regroupe des pistes (mélodies, plus tard drums) qui démarrent toutes à 0 ; « Tout écouter » écrit les pistes non coupées dans **un seul fichier MIDI, une piste par canal** (`MidiFileWriter.writeTogether`), donc elles jouent forcément synchro. Chaque piste a un bouton muet (on peut couper en pleine écoute sans perdre la position), toucher une piste place la lecture. Envoyer une mélodie depuis le mode Mélodie ouvre « Envoyer dans… » (projet existant ou nouveau) ; « Ajouter une mélodie » depuis un projet ouvre le mode Mélodie, qui envoie alors directement dans ce projet puis y revient. Le but à terme : faire une mélodie, des drums, et assembler un morceau complet dans la composition.
+L'accueil propose trois modes : **Mélodie** (tout ce qui suit), **Composition** et **Drums** (batterie jouable et Beatbox, voir les sections datées en bas). La Composition contient des **projets**, sauvegardés sur le téléphone (`projets.json`, via `ProjectJson`). Un projet regroupe des pistes (mélodies, plus tard drums) qui démarrent toutes à 0 ; « Tout écouter » écrit les pistes non coupées dans **un seul fichier MIDI, une piste par canal** (`MidiFileWriter.writeTogether`), donc elles jouent forcément synchro. Chaque piste a un bouton muet (on peut couper en pleine écoute sans perdre la position), toucher une piste place la lecture. Envoyer une mélodie depuis le mode Mélodie ouvre « Envoyer dans… » (projet existant ou nouveau) ; « Ajouter une mélodie » depuis un projet ouvre le mode Mélodie, qui envoie alors directement dans ce projet puis y revient. Le but à terme : faire une mélodie, des drums, et assembler un morceau complet dans la composition.
 
 Dans le mode Mélodie :
 
@@ -37,7 +39,7 @@ Dans le mode Mélodie :
 - **Datation des appuis** : par l'horloge du micro (`AudioRecord.getTimestamp`), qui inclut la latence matérielle ; à défaut, estimation par les frames reçues. Sur la tablette, dater les appuis avec « la dernière frame analysée » les plaçait ~300 ms trop tôt. Les appuis de moins de 80 ms (ex. celui qui lance l'enregistrement) ne sont pas des notes.
 
 - **Vue d'ensemble de la prise** : à la fin de l'analyse, la courbe se dézoome sur toute la prise et les notes trouvées apparaissent en barres (piano roll). Toucher une note ouvre une **roue de notes** : chaque note qui passe au centre est jouée au piano et redessinée dans le graphique ; on valide ou on supprime la note. Le vibrato exporté (pitch bend) est mesuré autour de la hauteur trouvée par l'analyse, donc une note corrigée garde son vibrato.
-- **Écoute au piano** : le fichier MIDI tel qu'il serait exporté est joué par le synthé General MIDI intégré à Android (`MediaPlayer` lit les `.mid`). Un curseur sur la vue d'ensemble choisit d'où écouter (toucher pour le placer, glisser pour le déplacer) ; la note jouée s'allume.
+- **Écoute au piano** : les notes telles qu'elles seraient exportées sont jouées par un piano échantillonné (`TempoPlayer`/`TempoRenderer`, samples Salamander Grand Piano ; à l'origine par le synthé General MIDI d'Android, voir les sections datées en bas). Un curseur sur la vue d'ensemble choisit d'où écouter (toucher pour le placer, glisser pour le déplacer) ; la note jouée s'allume.
 - **Envoi dans la composition** : les notes exportées (mêmes options), décalées pour commencer à 0 si aucun tempo de projet n'a été donné.
 
 Interface : Jetpack Compose, thème sombre (noir, rouge sang), police système, coins arrondis, une seule action principale par écran (bouton d'enregistrement rond en bas, pavé « maintiens » au-dessus, réglages dans un panneau qui monte du bas). Changer « Rendre plus juste » ou la gamme ré-analyse la prise et **efface les corrections faites à la main**.
@@ -61,9 +63,12 @@ app/src/main/java/com/example/voicetomidi/
 │               NoteSegmenter (découpage temps réel, pour l'affichage en direct)
 │               Quantizer, PitchBendEvent, Scale, PitchMath
 ├── midi/       MidiFileWriter (écriture SMF à la main, javax.sound.midi n'existe pas sur Android)
-└── ui/         HomeScreen (accueil, écran Drums), RecordingScreen + RecordingViewModel (mode Mélodie),
-                SingingWidgets (courbe / piano roll, pavé, bouton d'enregistrement),
-                CompositionScreen + CompositionViewModel (pistes reçues), thème
+├── ui/         HomeScreen (accueil), RecordingScreen + RecordingViewModel (mode Mélodie),
+│               SingingWidgets (courbe / piano roll, pavé, bouton d'enregistrement),
+│               CompositionScreen + ProjectsViewModel (projets et pistes), DrumsScreen + DrumsViewModel,
+│               FloatingProjectPlayer (lecteur flottant), TimeGrid (grille de temps), thème
+├── drums/      batterie (DrumInstrument, DrumSampleBank) et Beatbox (drums/beatbox/)
+└── project/    Project, ProjectJson (modèle et sauvegarde des projets)
 
 app/src/test/java/com/example/voicetomidi/
 ├── notes/, midi/, pitch/, pipeline/   tests unitaires et d'intégration
@@ -151,7 +156,7 @@ En mode automatique, cet arbitrage est fait par le 2e passage Viterbi (pas de se
 
 ### 5.1 Tests automatiques
 
-- 84 tests JUnit sur PC (`./gradlew testDebugUnitTest`), dont 4 mesures sur vraies voix qui ne s'exécutent que si le jeu de données est fourni (voir 5.3). Ils couvrent YIN, Viterbi, le découpage temps réel, la justesse (décalage constant, dérive, bruit à ne pas prendre pour une dérive), la tonalité, l'analyseur (hésitations, notes répétées, appuis en retard, glissés, notes ambiguës, notes hors gamme volontaires, réglage par défaut et « Rendre plus juste »), le MIDI, le pipeline complet sur chaque scénario de démo, et les prises réelles de l'auteur (5.5).
+- 84 tests JUnit sur PC à cette date (169 au 1er décembre 2026), dont 4 mesures sur vraies voix qui ne s'exécutent que si le jeu de données est fourni (voir 5.3). Ils couvrent YIN, Viterbi, le découpage temps réel, la justesse (décalage constant, dérive, bruit à ne pas prendre pour une dérive), la tonalité, l'analyseur (hésitations, notes répétées, appuis en retard, glissés, notes ambiguës, notes hors gamme volontaires, réglage par défaut et « Rendre plus juste »), le MIDI, le pipeline complet sur chaque scénario de démo, et les prises réelles de l'auteur (5.5).
 - 2 tests sur l'appareil (`./gradlew connectedDebugAndroidTest`, `AudioFileDecoderTest`) : le test fabrique un vrai m4a (AAC stéréo 48 kHz, comme le Dictaphone) et un wav, et vérifie que l'import les décode en mono 44,1 kHz avec la bonne durée et la bonne hauteur.
 - Validation synthétique (scénarios de démo, stress-tests) : utile pour vérifier que le code fait ce qu'on croit, mais **circulaire** (la voix simulée suit les hypothèses de l'algorithme). Elle ne prouve rien sur les vrais chanteurs.
 

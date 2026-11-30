@@ -12,14 +12,18 @@ L'accueil propose trois modes :
   - Enregistrement au micro, avec la courbe de la voix en direct.
   - Pavé **« Maintiens pendant la note »** (facultatif) : on appuie au début de chaque note et on relâche à la fin. Le résultat est nettement plus précis.
   - **Import d'un fichier audio** (m4a du Dictaphone de l'iPhone, mp3, wav…).
-  - À la fin, la mélodie entière s'affiche comme un piano roll. On peut **l'écouter au piano** depuis n'importe quel endroit (en faisant glisser le curseur), et **corriger une note** en la touchant : une roue fait défiler les notes, en jouant chacune au piano.
+  - À la fin, la mélodie entière s'affiche comme un piano roll, sur une grille de temps numérotée (1.1, 1.2…). On peut **l'écouter au piano** (un vrai piano échantillonné) depuis n'importe quel endroit (en faisant glisser le curseur), et **corriger une note** en la touchant : une roue fait défiler les notes, en jouant chacune au piano ; la loupe permet aussi de décaler ou d'allonger la note et de régler sa force.
+  - **Faire des accords** sous la mélodie, et **décaler toute la mélodie d'une octave** (−1 / +1 octave).
+  - Les notes sont **calées sur le tempo** par défaut (désactivable dans les réglages).
+  - **Boucle · 4 mesures** : réécoute en boucle des quatre premières mesures.
   - **Export MIDI** au BPM de ton projet, ou **envoi dans la composition**.
   - **Mode démo** sans micro : des voix synthétiques, dont « Au clair de la lune ».
-- **Composition** : rassemble les mélodies qu'on y envoie (aperçu, écoute). Le but à terme est d'en faire un morceau complet.
+- **Composition** : des projets, chacun avec son tempo, qui rassemblent mélodies et drums. On écoute toutes les pistes ensemble, on coupe (mute) celles qu'on veut, on peut boucler les quatre premières mesures.
+  - Un **lecteur flottant**, déplaçable au doigt, reste visible sur tous les écrans : il lit le projet choisi pendant qu'on navigue, et une nouvelle prise (mélodie ou drums) lancée pendant la lecture se cale sur ce qu'on entend. Pour enregistrer par-dessus le projet, mieux vaut des écouteurs (sinon le micro capte aussi le haut-parleur).
 - **Drums** : une batterie jouable rouge mat (kick, snare, hi-hat et crash).
   - Les frappes apparaissent sur une grille à quatre lignes.
   - Maintenir le hi-hat l'ouvre ; un tap court le joue fermé.
-  - Enregistrement, écoute, tempo, calage, export MIDI et envoi dans un projet.
+  - Enregistrement, écoute, tempo, calage automatique sur le tempo, boucle de 4 mesures, export MIDI et envoi dans un projet.
   - **Beatbox** : enregistrement au micro ou import audio ; à l'arrêt, les attaques sont converties en percussions MIDI et automatiquement calées sur la grille du tempo choisi.
   - **Mes sons** : dix exemples pour chacune des quatre percussions détectables (kick, snare, hi-hat fermé et ouvert). La crash reste jouable au pad mais est exclue de la reconnaissance vocale. La reconnaissance générique reste approximative.
   - Toucher une frappe dans la grille permet de corriger son instrument ou de la supprimer.
@@ -101,7 +105,7 @@ Le projet utilise Kotlin et Jetpack Compose.
 
 ## Pour aller plus loin
 
-**[`CONTEXTE.md`](CONTEXTE.md)** : tout ce qu'il faut savoir pour développer une partie de l'appli (attentes, architecture, design, Composition, et la partie Drums à construire). À donner à ton agent IA si tu en utilises un.
+**[`CONTEXTE.md`](CONTEXTE.md)** : tout ce qu'il faut savoir pour développer une partie de l'appli (attentes, architecture, design, Composition, Drums et Beatbox). À donner à ton agent IA si tu en utilises un.
 
 **[`docs/ETAT_DU_PROJET.md`](docs/ETAT_DU_PROJET.md)** explique tout en détail : le fonctionnement des algorithmes, les résultats mesurés, les limites connues et les pistes pour la suite.
 

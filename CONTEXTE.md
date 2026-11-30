@@ -2,6 +2,8 @@
 
 *Écrit le 27 octobre 2026 pour l'agent IA (et le développeur) qui reprend la partie **Drums**. À lire en entier avant de toucher au code. Le détail des algorithmes de la partie Mélodie est dans [`docs/ETAT_DU_PROJET.md`](docs/ETAT_DU_PROJET.md) ; ce fichier-ci se concentre sur ce qu'il faut savoir pour construire les Drums et les brancher sur le reste.*
 
+> **Mise à jour du 1er décembre 2026.** La partie Drums est maintenant faite (batterie jouable, Beatbox, envoi dans les projets) : les sections 1 à 12 donnent le contexte d'origine, les sections datées en bas décrivent ce qui existe aujourd'hui et l'emportent en cas de contradiction. Les sons de batterie viennent des WAV fournis (`DrumSampleBank`) ; l'ancien `DrumSynth` n'existe plus. Aujourd'hui : **169 tests JUnit sur PC**, dont 7 ignorés exprès.
+
 ---
 
 ## 1. Le projet en une minute
@@ -13,7 +15,7 @@ La vision : un **petit studio de poche pour quelqu'un qui ne connaît pas la mus
 ```
 Accueil
 ├── Mélodie      on chante → l'appli écrit les notes          (fait)
-├── Drums        on crée un rythme                             (À FAIRE : c'est ta partie)
+├── Drums        on crée un rythme (batterie, beatbox)          (fait)
 └── Composition  des projets ; un projet = des pistes (mélodies + drums) qui jouent ensemble
                  → à terme, une production complète exportable
 ```
@@ -222,7 +224,7 @@ Le mode Drums remplace l'écran « Bientôt ». Il présente une grille à quatr
 
 - `DrumInstrument` définit les notes GM 36 (kick), 38 (snare), 42 (hi-hat fermé), 46 (hi-hat ouvert), 49 (crash). L'ouverture est une articulation du hi-hat, pas un cinquième élément.
 - Le premier contact joue immédiatement et lance la prise. Maintenir le hi-hat 350 ms remplace la frappe enregistrée par une ouverture, sans doublon ; le son s'ouvre pendant le maintien. Un nouveau hi-hat fermé coupe la queue précédente. Les quatre éléments peuvent être joués avec plusieurs doigts.
-- `DrumSynth` génère des échantillons PCM déterministes. `DrumSoundPlayer` les précharge dans SoundPool hors du fil UI : les taps ne préparent pas de MediaPlayer. La première préparation affiche un état d'attente et désactive les éléments jusqu'au chargement.
+- À l'origine, `DrumSynth` générait des échantillons PCM déterministes (remplacé depuis par `DrumSampleBank`, voir « Sons fournis »). `DrumSoundPlayer` les précharge dans SoundPool hors du fil UI : les taps ne préparent pas de MediaPlayer. La première préparation affiche un état d'attente et désactive les éléments jusqu'au chargement.
 - `DrumsViewModel` conserve la prise en mémoire dans l'activité : enregistrement/arrêt, écoute, effacement confirmé, BPM et calage. Le tempo source est conservé et une reprise après changement de BPM recale les dates sources. `quantizeDrums` conserve la polyphonie et les durées des cymbales (ne pas utiliser le nettoyeur monophonique de Mélodie).
 - L'écoute et les projets utilisent `TempoPlayer`/`TempoRenderer` avec un paramètre `drumNotes` distinct des notes mélodiques : une seule horloge et des sons de batterie, sans transformer les numéros GM en piano. Les sons gardent leur timbre quand le tempo change.
 - Export MIDI par `MidiFileWriter.writeDrums` sur le canal 10 (index 9). `writeTogether` conserve son contrat mélodique ; il n'est pas utilisé pour écouter les projets mixtes.
