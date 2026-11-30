@@ -20,6 +20,7 @@ import com.example.voicetomidi.drums.DrumInstrument
 import com.example.voicetomidi.drums.quantizeDrums
 import com.example.voicetomidi.midi.MidiFileWriter
 import com.example.voicetomidi.notes.NoteEvent
+import com.example.voicetomidi.project.BackingTake
 import com.example.voicetomidi.project.DEFAULT_PROJECT_BPM
 import com.example.voicetomidi.project.scaleTime
 import java.io.File
@@ -39,8 +40,9 @@ data class DrumsUiState(
     val ready: Boolean = false,
     val recording: Boolean = false,
     val playing: Boolean = false,
+    val loopEnabled: Boolean = false,
     val positionMs: Long = 0,
-    val quantized: Boolean = false,
+    val quantized: Boolean = true,
     val error: String? = null,
     val beatboxMode: Boolean = false,
     val microphone: Boolean = false,
@@ -59,10 +61,12 @@ data class DrumsUiState(
     val countIn: Int? = null,
     val lastGuidedInstrument: DrumInstrument? = null,
     val playingLine: DrumInstrument? = null,
-    val tempoPreviewing: Boolean = false
+    val tempoPreviewing: Boolean = false,
+    val backingProjectId: Long? = null
 )
 
 class DrumsViewModel : ViewModel() {
+    var backingProvider: (() -> BackingTake?)? = null
     private val state = MutableStateFlow(DrumsUiState())
     val uiState = state.asStateFlow()
     private var sounds: DrumSoundPlayer? = null
@@ -129,15 +133,18 @@ class DrumsViewModel : ViewModel() {
     fun startRecording() {
         stopPlayback()
         if (state.value.recording || state.value.analyzing || captureJob != null || !state.value.ready) return
+        val backing = backingProvider?.invoke()
+        if (backing != null) state.update { it.copy(bpm = backing.bpm) }
         if (sourceBpm != state.value.bpm) {
             val previousBpm = sourceBpm
             val targetBpm = state.value.bpm
             state.update { it.copy(hits = it.hits.map { hit -> hit.copy(timeMs = scaleTime(hit.timeMs, previousBpm, targetBpm)) }) }
         }
         sourceBpm = state.value.bpm
-        val resumeMs = state.value.hits.maxOfOrNull { it.timeMs + 60000 / sourceBpm / 4 } ?: 0L
+        val resumeMs = backing?.let { it.positionMs + (System.nanoTime() - it.nanoTime) / 1_000_000 }
+            ?: state.value.hits.maxOfOrNull { it.timeMs + 60000 / sourceBpm / 4 } ?: 0L
         originMs = SystemClock.uptimeMillis() - resumeMs
-        state.update { it.copy(recording = true, quantized = false, error = null, positionMs = resumeMs) }
+        state.update { it.copy(recording = true, quantized = true, error = null, positionMs = resumeMs, backingProjectId = backing?.projectId) }
         ticker = viewModelScope.launch {
             while (true) {
                 val position = SystemClock.uptimeMillis() - originMs
@@ -220,6 +227,19 @@ class DrumsViewModel : ViewModel() {
         state.update { it.copy(tempoPreviewing = false) }
     }
 
+    fun toggleLoop() {
+        val current = state.value
+        if (current.recording || current.analyzing) return
+        stopPlayback()
+        state.update { it.copy(loopEnabled = !it.loopEnabled) }
+        if (current.playing) {
+            val line = current.playingLine
+            val output = if (line == null) notes() else if (current.guidedDraft.isNotEmpty()) draftNotes()
+                else notes().filter { it.midiNote == line.midiNote }
+            playNotes(output, line)
+        }
+    }
+
     fun togglePlayback() = playNotes(notes())
 
     private fun playNotes(output: List<NoteEvent>, line: DrumInstrument? = null) {
@@ -238,7 +258,7 @@ class DrumsViewModel : ViewModel() {
             note.copy(startTimeMs = start, endTimeMs = start + scaleTime(note.durationMs, bpm, DEFAULT_PROJECT_BPM))
         }
         try {
-            val player = TempoPlayer(emptyList(), 0.0, bpm, drumNotes = notes)
+            val player = TempoPlayer(emptyList(), 0.0, bpm, drumNotes = notes, loopEnabled = state.value.loopEnabled)
             playback = player
             state.update { it.copy(playing = true, playingLine = line, positionMs = 0, error = null) }
             player.start()
@@ -271,9 +291,9 @@ class DrumsViewModel : ViewModel() {
         capture?.stop(); captureJob?.cancel(); capture = null; captureJob = null
         suspendAudio()
         detectedFeatures.clear()
-        state.update { it.copy(hits = emptyList(), positionMs = 0, quantized = false, uncertainHits = emptySet(),
+        state.update { it.copy(hits = emptyList(), positionMs = 0, quantized = true, uncertainHits = emptySet(),
             analyzing = false, microphone = false, recording = false, learning = null,
-            guidedDraft = emptyList(), guidedDone = emptySet(), guidedInstrument = DrumInstrument.SNARE, countIn = null, lastGuidedInstrument = null) }
+            guidedDraft = emptyList(), guidedDone = emptySet(), guidedInstrument = DrumInstrument.SNARE, countIn = null, lastGuidedInstrument = null, backingProjectId = null) }
     }
 
     fun setBeatboxMode(enabled: Boolean) {
@@ -384,17 +404,20 @@ class DrumsViewModel : ViewModel() {
         if (captureJob != null || state.value.recording || state.value.analyzing || !state.value.ready) return
         if (learning != null && learning !in BeatboxClassifier.detectableInstruments) return
         if (state.value.guidedDraft.isNotEmpty()) return
+        val backing = if (learning == null) backingProvider?.invoke() else null
+        if (backing != null) state.update { it.copy(bpm = backing.bpm) }
         val guided = state.value.guidedInstrument.takeIf { learning == null && state.value.guidedMode }
         val takeBpm = state.value.bpm
-        val defaultOrigin = if (guided != null) 240000L / takeBpm else 0L
-        val click = if (learning == null && source is AudioCaptureManager) Metronome(beatboxTone = true) else null
+        val defaultOrigin = if (guided != null && backing == null) 240000L / takeBpm else 0L
+        val click = if (backing == null && learning == null && source is AudioCaptureManager) Metronome(beatboxTone = true) else null
         stopTempoPreview(); stopLearningPlayback(); stopPlayback(); sounds?.stop()
         val pipeline = BeatboxPipeline(source)
         capture = pipeline
         guidedMetronome = click
         val generation = ++captureGeneration
         state.update { it.copy(recording = true, microphone = true, analyzing = false, error = null,
-            inputLevel = 0f, learning = learning, beatboxMode = true, positionMs = 0, countIn = if (guided != null) 4 else null) }
+            inputLevel = 0f, learning = learning, beatboxMode = true, positionMs = 0, countIn = if (guided != null && backing == null) 4 else null,
+            backingProjectId = if (learning == null) backing?.projectId else it.backingProjectId) }
         captureJob = viewModelScope.launch {
             var clickJob: Job? = null
             try {
@@ -409,14 +432,15 @@ class DrumsViewModel : ViewModel() {
                     if (frame.timeMs - lastUi >= 33) {
                         lastUi = frame.timeMs
                         val origin = if (guided != null && click != null) source.audioPositionMsAt(click.beatNanoTime(4))?.takeIf { it >= 0 } ?: defaultOrigin else defaultOrigin
-                        val remaining = if (guided != null && frame.timeMs < origin) ((origin - frame.timeMs + 60000L / takeBpm - 1) / (60000L / takeBpm)).toInt().coerceIn(1, 4) else null
+                        val remaining = if (guided != null && backing == null && frame.timeMs < origin) ((origin - frame.timeMs + 60000L / takeBpm - 1) / (60000L / takeBpm)).toInt().coerceIn(1, 4) else null
                         state.update { it.copy(positionMs = (frame.timeMs - origin).coerceAtLeast(0), inputLevel = frame.rms, countIn = remaining) }
                     }
                 }
                 state.update { it.copy(recording = false, microphone = false, analyzing = true, inputLevel = 0f) }
                 val samples = withContext(Dispatchers.Default) { pipeline.samples() }
                 val origin = if (guided != null && click != null) source.audioPositionMsAt(click.beatNanoTime(4))?.takeIf { it >= 0 } ?: defaultOrigin else defaultOrigin
-                analyzeBeatbox(samples, source.sampleRate, learning, generation, guided, origin, closeMicrophone = true)
+                val offset = backing?.offsetMs(source.audioPositionMsAt(backing.nanoTime))
+                analyzeBeatbox(samples, source.sampleRate, learning, generation, guided, origin, closeMicrophone = true, backingOffsetMs = offset)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { state.update { it.copy(error = "Beatbox impossible : ${e.message}") } }
             finally {
@@ -449,7 +473,7 @@ class DrumsViewModel : ViewModel() {
     }
 
     private suspend fun analyzeBeatbox(samples: ShortArray, sampleRate: Int, learning: DrumInstrument?, generation: Int,
-                                       guided: DrumInstrument? = null, originMs: Long = 0, closeMicrophone: Boolean = false) {
+                                       guided: DrumInstrument? = null, originMs: Long = 0, closeMicrophone: Boolean = false, backingOffsetMs: Long? = null) {
         val examples = profile.toList()
         val detections = withContext(Dispatchers.Default) {
             // Le décompte est retiré avant la segmentation : ses clics ne peuvent ni créer de notes ni modifier le seuil.
@@ -458,7 +482,7 @@ class DrumsViewModel : ViewModel() {
             // Le premier coup bénéficie du même pré-silence que les sons appris ; ce tampon ne décale pas la piste.
             val analyzer = if (closeMicrophone) BeatboxAnalyzer(sampleRate, BeatboxAnalyzer.CLOSE_MIC_RMS) else BeatboxAnalyzer(sampleRate)
             analyzer.analyze(input, BeatboxClassifier(examples), guided).map {
-                if (guided != null) it.copy(startMs = (it.startMs - preRoll * 1000L / sampleRate).coerceAtLeast(0)) else it
+                it.copy(startMs = (it.startMs - preRoll * 1000L / sampleRate + (backingOffsetMs ?: 0)).coerceAtLeast(0))
             }
         }
         if (generation != captureGeneration) return
@@ -504,8 +528,8 @@ class DrumsViewModel : ViewModel() {
         val oldBpm = sourceBpm
         val existing = state.value.hits.map { it.copy(timeMs = scaleTime(it.timeMs, oldBpm, currentBpm)) }
         sourceBpm = currentBpm
-        val offset = existing.maxOfOrNull { it.timeMs + 60000 / currentBpm / 4 } ?: 0
-        val first = detections.first().startMs
+        val offset = if (backingOffsetMs != null) 0 else existing.maxOfOrNull { it.timeMs + 60000 / currentBpm / 4 } ?: 0
+        val first = if (backingOffsetMs != null) 0 else detections.first().startMs
         val uncertain = mutableSetOf<Long>()
         val hits = detections.map { detection ->
             val id = ++nextId

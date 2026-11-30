@@ -44,8 +44,9 @@ fun DrumsScreen(projects: ProjectsViewModel, targetProjectId: Long?, onBack: () 
                 onSentToTarget: () -> Unit, modifier: Modifier = Modifier,
                 viewModel: DrumsViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsState()
+    viewModel.backingProvider = projects::recordingAnchor
     val projectState by projects.uiState.collectAsState()
-    val target = projectState.projects.firstOrNull { it.id == targetProjectId }
+    val target = projectState.projects.firstOrNull { it.id == (state.backingProjectId ?: targetProjectId) }
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var tempoOpen by remember { mutableStateOf(false) }
@@ -148,6 +149,10 @@ fun DrumsScreen(projects: ProjectsViewModel, targetProjectId: Long?, onBack: () 
                 state.positionMs.takeIf { state.recording || state.playing },
                 Modifier.fillMaxWidth().height(164.dp),
                 onNoteTap = if (busy || reviewing) null else { index -> editingHit = state.hits.getOrNull(index)?.id })
+            if (hasNotes || reviewing) LoopPlaybackButton(
+                selected = state.loopEnabled, onToggle = viewModel::toggleLoop,
+                enabled = !busy, modifier = Modifier.fillMaxWidth()
+            )
             if (state.beatboxMode) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(false to "Libre", true to "Un par un").forEach { (guided, label) ->

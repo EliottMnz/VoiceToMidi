@@ -9,8 +9,9 @@ import com.example.voicetomidi.notes.PitchBendEvent
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /** Lecture en flux : le changement de tempo ne recharge aucun fichier et conserve la pulsation. */
-class TempoPlayer(notes: List<NoteEvent>, fromMs: Double, bpm: Int, bends: List<PitchBendEvent> = emptyList(), drumNotes: List<NoteEvent> = emptyList()) {
-    private val renderer = TempoRenderer(notes, fromMs, bends, drumNotes).also { it.bpm = bpm }
+class TempoPlayer(private val notes: List<NoteEvent>, private val fromMs: Double, bpm: Int,
+                  private val bends: List<PitchBendEvent> = emptyList(), private val drumNotes: List<NoteEvent> = emptyList(), private val loopEnabled: Boolean = false) {
+    @Volatile private var tempo = bpm
     private val format = AudioFormat.Builder()
         .setSampleRate(TempoRenderer.SAMPLE_RATE)
         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
@@ -34,23 +35,29 @@ class TempoPlayer(notes: List<NoteEvent>, fromMs: Double, bpm: Int, bends: List<
 
     /** Position entendue, corrigée du tampon audio, dans le tempo de référence. */
     fun positionMs(): Double {
-        if (released) return anchor.positionMs
-        val frame = try { track.playbackHeadPosition.toLong() and 0xffffffffL } catch (_: IllegalStateException) { return anchor.positionMs }
+        if (released) return visiblePosition(anchor.positionMs)
+        val frame = try { track.playbackHeadPosition.toLong() and 0xffffffffL } catch (_: IllegalStateException) { return visiblePosition(anchor.positionMs) }
         while (blocks.peek()?.frame?.let { it <= frame } == true) anchor = blocks.poll() ?: anchor
-        return (anchor.positionMs + (frame - anchor.frame).coerceAtLeast(0) * anchor.step)
+        return visiblePosition(anchor.positionMs + (frame - anchor.frame).coerceAtLeast(0) * anchor.step)
     }
 
-    fun setTempo(bpm: Int) { renderer.bpm = bpm }
+    private fun visiblePosition(value: Double) = if (loopEnabled) fourBarPositionMs(value) else value
+
+    fun setTempo(bpm: Int) { tempo = bpm }
 
     fun start() {
         running = true
         Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             try {
+                if (notes.isNotEmpty()) PianoSampleBank.preload()
+                if (!running) return@Thread
+                val renderer = TempoRenderer(notes, fromMs, bends, drumNotes, loopEnabled)
                 track.play()
                 val buffer = ShortArray(256)
                 var framesWritten = 0L
                 while (running && !renderer.finished) {
+                    renderer.bpm = tempo
                     val start = renderer.positionMs
                     renderer.render(buffer)
                     blocks.add(Block(framesWritten, start, (renderer.positionMs - start) / buffer.size))

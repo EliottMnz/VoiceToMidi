@@ -38,6 +38,7 @@ fun DrumTimeline(notes: List<NoteEvent>, bpm: Int, positionMs: Long?, modifier: 
     val accent = MaterialTheme.colorScheme.primary
     val grid = MaterialTheme.colorScheme.outline
     val beat = 60000.0 / bpm
+    val timeGrid = rememberTimeGrid()
     val currentSeek by rememberUpdatedState(onSeek)
     val currentNotes by rememberUpdatedState(notes)
     val currentNoteTap by rememberUpdatedState(onNoteTap)
@@ -49,6 +50,7 @@ fun DrumTimeline(notes: List<NoteEvent>, bpm: Int, positionMs: Long?, modifier: 
             if (totalMs != null) detectTapGestures { point -> currentSeek?.invoke((point.x / size.width * totalMs).toLong().coerceIn(0, totalMs)) }
         }) {
         if (!compact) Column(Modifier.width(54.dp).fillMaxHeight()) {
+            Spacer(Modifier.height(TIME_RULER_HEIGHT))
             labels.forEach { label ->
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -57,7 +59,9 @@ fun DrumTimeline(notes: List<NoteEvent>, bpm: Int, positionMs: Long?, modifier: 
         }
         Box(Modifier.weight(1f).fillMaxHeight().pointerInput(span, start, onNoteTap != null) {
             if (onNoteTap != null) detectTapGestures { point ->
-                val lane = (point.y / (size.height / 4)).toInt().coerceIn(0, 3)
+                val ruler = if (compact) 0f else TIME_RULER_HEIGHT.toPx()
+                if (point.y < ruler) return@detectTapGestures
+                val lane = ((point.y - ruler) / ((size.height - ruler) / 4)).toInt().coerceIn(0, 3)
                 val hit = currentNotes.indices.filter { index ->
                     val note = currentNotes[index]
                     val x = ((note.startTimeMs - start) / span * size.width).toFloat()
@@ -68,19 +72,15 @@ fun DrumTimeline(notes: List<NoteEvent>, bpm: Int, positionMs: Long?, modifier: 
             }
         }) {
             Canvas(Modifier.fillMaxSize().clipToBounds()) {
-                val lane = size.height / 4
-                repeat(5) { i -> drawLine(grid, Offset(0f, lane * i), Offset(size.width, lane * i), 1.dp.toPx()) }
-                val firstBeat = (start / beat).toInt()
-                val lastBeat = ((start + span) / beat).toInt() + 1
-                for (i in firstBeat..lastBeat) {
-                    val x = ((i * beat - start) / span * size.width).toFloat()
-                    drawLine(grid.copy(alpha = if (i % 4 == 0) 0.95f else 0.4f), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
-                }
+                val ruler = if (compact) 0f else TIME_RULER_HEIGHT.toPx()
+                val lane = (size.height - ruler) / 4
+                repeat(5) { i -> drawLine(grid, Offset(0f, ruler + lane * i), Offset(size.width, ruler + lane * i), 1.dp.toPx()) }
+                timeGrid.draw(this, start, start + span, bpm, labels = !compact)
                 notes.forEach { note ->
                     val instrument = DrumInstrument.fromMidi(note.midiNote) ?: return@forEach
                     val x = ((note.startTimeMs - start) / span * size.width).toFloat()
                     val width = (note.durationMs / span * size.width).toFloat().coerceIn(5.dp.toPx(), 36.dp.toPx())
-                    val top = lane * instrument.lane + lane * 0.25f
+                    val top = ruler + lane * instrument.lane + lane * 0.25f
                     drawRoundRect(if (instrument == DrumInstrument.OPEN_HAT) accent.copy(alpha = 0.5f) else accent,
                         Offset(x, top), Size(width, lane * 0.5f), CornerRadius(3.dp.toPx()))
                     if (instrument == DrumInstrument.OPEN_HAT) drawLine(Color.White.copy(alpha = 0.7f),
@@ -88,7 +88,7 @@ fun DrumTimeline(notes: List<NoteEvent>, bpm: Int, positionMs: Long?, modifier: 
                 }
                 positionMs?.let {
                     val x = ((it - start) / span * size.width).toFloat()
-                    drawLine(Color.White.copy(alpha = 0.75f), Offset(x, 0f), Offset(x, size.height), 1.5.dp.toPx())
+                    drawLine(Color.White.copy(alpha = 0.75f), Offset(x, ruler), Offset(x, size.height), 1.5.dp.toPx())
                 }
             }
             if (notes.isEmpty() && !compact) Text("Tes frappes apparaissent ici", modifier = Modifier.align(Alignment.Center).padding(12.dp),

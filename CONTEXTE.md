@@ -329,3 +329,54 @@ Tests ajoutés : clics forts avec écho sans note détectée, vraies percussions
 Après passage de l'utilisateur à des écouteurs avec micro, le plancher des captures Beatbox passe de RMS 0,03 à 0,008 (pic minimal 0,01 au lieu de 0,0375). Cela s'applique au mode libre, Un par un et à l'apprentissage. Le seuil adaptatif de bruit, le filtrage du métronome et la protection contre les doubles déclenchements sont conservés. Les imports restent au seuil précédent. Un test contrôle qu'une snare faible auparavant rejetée passe désormais, tandis qu'une frappe encore plus faible reste filtrée. Le comportement réel dépend du niveau fourni par le micro des écouteurs.
 
 Le filtre du clic passe à trois étages de réjection de la fondamentale (Q=8), avec ses réjecteurs d'harmoniques inchangés. Cette adaptation accompagne le plancher 0,008 : dans le test contrôlé de clic fort désaccordé de ±40 Hz, le RMS résiduel maximal passe d'environ 0,0100 à 0,0018, sous le seuil d'ouverture abaissé.
+
+### Grille rythmique commune — Mélodie et Drums
+
+Les graphiques utilisent une grille 4/4 à doubles-croches : débuts de mesure rouges et épais, temps principaux plus épais, subdivisions plus fines. Une règle de 20 dp affiche les repères mesure.temps (1.1, 1.2… 2.1) en gras ; les repères sont espacés automatiquement pour rester lisibles sur les longues prises. La grille est aussi visible avant la première note et dans la loupe d'édition d'une note. Les bandes compactes de composition gardent les traits, sans règle chiffrée.
+
+`BeatGrid` calcule les positions depuis une origine fixe et le BPM sans accumuler d'arrondis ; `TimeGrid` partage le dessin et la gestion de densité. Drums utilise son temps courant et son BPM. Mélodie conserve la référence temporelle de la prise, comme ses notes et sa courbe : gridBpm et gridOriginMs suivent le tempo source et l'origine du premier temps après le décompte. Cette origine est actualisée avec l'horloge micro pendant la capture. Changer le tempo d'écoute conserve les positions musicales des repères. Les gestes de notes et de curseur restent exprimés dans leur repère habituel ; les quatre zones tactiles Drums sont décalées de la hauteur de la règle.
+
+La grille est visuelle : cette modification n'ajoute pas de quantification automatique ni de changement des hauteurs, durées ou vélocités. Les accords et l'éditeur de notes de la version réunie sont conservés. Tests des positions de doubles-croches/temps/mesures, du décompte et d'une fenêtre défilante, de l'absence de dérive à BPM 93 ; contrôle Android des notes Drums et du déplacement d'une note dans la loupe.
+
+
+### Calage automatique commun des notes et percussions
+
+Le calage est maintenant actif par défaut pour Mélodie, les pads de batterie et Beatbox (libre et Un par un). Les dates brutes restent disponibles ; affichage, écoute, export MIDI et envoi utilisent les dates calées. Mélodie peut encore désactiver le calage dans ses réglages ; sans tempo de projet, elle utilise le BPM source et le zéro de la prise, sans inventer un décompte.
+
+`snapToBeatGrid` choisit entre les deux doubles-croches voisines. La distance est dominante ; une petite pénalité de 0,04 pas pour les croches et 0,08 pas pour les doubles-croches privilégie les temps principaux dans les seules situations presque équidistantes. Une position déjà sur la grille est conservée. Ce choix est une heuristique rythmique locale, pas une reconnaissance certaine de l'intention ni un détecteur de BPM. Les hauteurs, classes et vélocités sont conservées. Les fins mélodiques sont aussi calées, de durée positive ; les notes ramenées à une même attaque restent distinctes. Les percussions gardent la durée exacte de leur sample et leur polyphonie.
+
+Tests : temps ambigus, syncopes exactes, BPM 40/93/120/300, origine avec décompte, absence de dérive et idempotence, conservation des notes rapprochées et des résonances de cymbales.
+
+
+### Transposition de la mélodie par octave
+
+Sous le piano roll, les boutons « −1 octave » et « +1 octave » décalent toutes les notes de douze demi-tons par appui, comme une correction manuelle globale. Les accords suivent leurs fondamentales ; le rythme, le tempo et les vélocités sont conservés. Le dessin, l'écoute, le MIDI et l'envoi au projet reprennent ces mêmes notes corrigées. Une écoute en cours reprend au curseur après le changement. Les commandes apparaissent après la prise et sont bloquées si la mélodie avec ses accords sortirait de l'intervalle MIDI 0–127, sans écrêter les intervalles. Les Drums sont inchangés.
+
+
+### Piano doux échantillonné et accords
+
+Le piano de préécoute est remplacé par une adaptation de Salamander Grand Piano V3 d'Alexander Holm (CC BY 3.0). Trente samples de la couche douce v4, espacés de trois demi-tons de A0 à C8, sont embarqués dans `resources/piano`. Conversion mono PCM16 44,1 kHz, offsets et correction d'accordage retuned du SFZ, filtre doux 6,5 kHz, huit secondes maximum et fondus ; aucune boucle artificielle de sustain. Les extrêmes MIDI sont transposés depuis le sample le plus proche. `sources.json` conserve les empreintes, la révision source et les transformations ; `LICENSE.txt` et `NOTICE.txt` sont embarqués et une attribution apparaît dans les réglages Mélodie. Le script `tools/prepare_soft_piano.py` reproduit les fichiers avec Python standard et ffmpeg ; aucune nouvelle dépendance Android. Ce piano ne provient pas de LABS.
+
+`PianoSampleBank` est préchargé par le fil audio avant de démarrer AudioTrack, sans lecture de fichier au déclenchement d'un accord. `TempoRenderer` relit les samples par interpolation linéaire et applique les pitch bends ; l'horloge musicale demeure indépendante de la hauteur. Relâchement de 160 ms, gain de piano ajusté progressivement à la polyphonie (1/racine du nombre de voix), sans changer le gain de batterie. Les boucles du mélangeur évitent d'allouer des itérateurs à chaque échantillon. Les WAV de batterie et leur rendu sont conservés.
+
+La roue des notes, l'aperçu d'un accord, les prises et les projets emploient désormais le même TempoPlayer ; les préécoutes de notes/accords ne passent plus par le synthé MIDI Android ni par des fichiers temporaires. Une nouvelle audition remplace la précédente et arrête l'écoute d'ensemble ; la sortie de l'écran et une nouvelle prise arrêtent les auditions. Les fichiers exportés restent des MIDI avec les mêmes notes : les sons entendus dans un DAW dépendent de son instrument.
+
+Vérifications : fondamentales de six notes simultanées, marge avant écrêtage, fin de notes et samples, stabilité de hauteur après changement de BPM, pitch bend, seek, tests des projets/batterie et aperçu WAV produit par le moteur de l'application. L'écoute réelle sur la tablette reste à valider par l'utilisateur.
+
+
+### Restauration du lecteur flottant après réunion des versions
+
+Le lecteur flottant, absent de la version réunie de base, est réintégré à la racine de MainActivity. Il apparaît dès qu'un projet existe, sur Accueil, Composition, Mélodie et Drums. Carré déplaçable de 128 dp : choix du projet, lecture/pause, ouverture de sa composition et BPM/progression. La position relative est mémorisée et bornée à la zone visible ; le projet sélectionné est conservé dans projets.json avec repli vers le dernier projet en cas de suppression ou d'ancien fichier. Les réglages de la nouvelle grille, du calage automatique, de l'octave et du piano échantillonné sont conservés.
+
+La navigation interne ne coupe ni ne remet à zéro le projet en lecture. L'application mise en arrière-plan le met en pause. Pendant la capture/analyse, le lecteur demeure visible mais ses commandes sont verrouillées pour garder une horloge fixe. Une prise lancée sur le projet en lecture reprend son BPM et la position réellement entendue (BackingTake + horloge micro), sans nouveau décompte ; Mélodie et Drums gardent ce placement pour l'envoi au projet. La référence temporelle de la grille Mélodie est aussi mise à jour pendant la prise superposée.
+
+Le test Android FloatingProjectPlayerTest couvre déplacement, menu, navigation Projet → Drums sans interruption, capture pads et Beatbox guidé sur la lecture, mélodie de démonstration superposée, sélection sauvegardée et suppression du projet sélectionné. Les tests BackingTakeTest contrôlent la compensation du démarrage retardé du micro.
+
+
+### Lecture en boucle — quatre mesures fixes
+
+Mélodie, Drums et le projet complet proposent le même bouton sélectionnable « Boucle · 4 mesures ». La zone lue est toujours [0, 16 temps[ (quatre mesures 4/4) au BPM choisi : 8 s à 120 BPM, 3,2 s à 300 BPM. Une prise plus courte attend en silence jusqu'à la fin des quatre mesures ; les attaques situées après cette zone ne sont pas lues tant que la boucle est active. Les prises, pistes et exports MIDI restent complets et inchangés. L'activation pendant la lecture reprend au début ; la désactivation revient à l'écoute normale. Mélodie/Drums conservent le choix en mémoire ; le projet mémorise `loopEnabled` dans son JSON (optBoolean false pour les anciens fichiers), et le lecteur flottant utilise ce choix.
+
+La répétition est faite dans TempoRenderer, dans le flux AudioTrack existant, sans recréation de lecteur entre les tours. L'horloge de référence reste monotone ; seule la phase de planification des notes et du curseur revient à zéro toutes les 8000 ms au tempo de référence. Les dépassements fractionnaires sont conservés pour éviter une dérive d'arrondi ; les changements de BPM gardent la durée musicale de seize temps. Les pitch bends repartent de leur état initial. Les notes longues sont relâchées à la frontière, avec leur fondu habituel, et les queues de cymbales continuent sans coupure. Composition affiche une durée et des bandes de quatre mesures quand la boucle est active. Les commandes sont désactivées pendant la capture/analyse.
+
+Tests : prise courte avec silence jusqu'au retour, attaques hors zone exclues, queue de crash traversant la frontière intacte, hauteur et pitch bend au tour suivant, BPM variable et migration JSON. Le parcours Android vérifie les trois boutons, leur état actif/inactif, le retour du curseur après quatre mesures et la conservation des données/export.

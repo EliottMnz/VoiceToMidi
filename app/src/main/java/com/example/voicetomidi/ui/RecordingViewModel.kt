@@ -1,7 +1,7 @@
 package com.example.voicetomidi.ui
 
-import android.media.MediaPlayer
 import com.example.voicetomidi.audio.TempoPlayer
+import com.example.voicetomidi.project.BackingTake
 import com.example.voicetomidi.project.DEFAULT_PROJECT_BPM
 import com.example.voicetomidi.project.scaleTime
 import android.os.SystemClock
@@ -33,7 +33,9 @@ import com.example.voicetomidi.notes.buildPitchBendCurve
 import com.example.voicetomidi.notes.chordPitches
 import com.example.voicetomidi.notes.frenchNoteName
 import com.example.voicetomidi.notes.frequencyToMidiNote
-import com.example.voicetomidi.notes.quantize
+import com.example.voicetomidi.notes.snapMelodyToBeatGrid
+import com.example.voicetomidi.notes.canTransposeOctaves
+import com.example.voicetomidi.notes.transposeOctaves
 import com.example.voicetomidi.notes.withChords
 import com.example.voicetomidi.notes.withUniformVelocity
 import java.util.Collections
@@ -62,6 +64,7 @@ data class RecordingUiState(
     /** Intensité normalisée [0, 1] de la note tenue, pour une jauge visuelle. */
     val currentIntensity: Float = 0f,
     val completedNotes: List<NoteEvent> = emptyList(),
+    val backingProjectId: Long? = null,
     /** Message si la capture a échoué (micro indisponible, etc.) ; effacé au prochain démarrage. */
     val errorMessage: String? = null,
     /**
@@ -75,7 +78,7 @@ data class RecordingUiState(
     /** Temps du décompte en cours (1 à [COUNT_IN_BEATS]), ou null hors décompte. */
     val countInBeat: Int? = null,
     /** Cale les notes sur les doubles-croches de [projectBpm] à l'export. */
-    val isQuantizeEnabled: Boolean = false,
+    val isQuantizeEnabled: Boolean = true,
     /** Préserve le vibrato/l'imprécision de la voix à l'export via des messages MIDI Pitch Bend. */
     val isPitchBendEnabled: Boolean = false,
     /** Option "Rendre plus juste" : recentre une voix qui chante entre deux notes ou qui dérive. */
@@ -107,6 +110,7 @@ data class RecordingUiState(
     val chordScale: ScaleConstraint? = null,
     /** Position de l'écoute au piano, sur la timeline de la prise (ms), ou null si rien ne joue. */
     val playbackPositionMs: Long? = null,
+    val loopEnabled: Boolean = false,
     /** Curseur de lecture posé par l'utilisateur (ms dans la prise), ou null = début de la mélodie. */
     val cursorMs: Long? = null
 )
@@ -155,7 +159,6 @@ private const val AUDITION_VELOCITY = 100
 
 /** Accord joué quand on tourne la molette : un peu plus long qu'une note, pour l'entendre sonner. */
 private const val AUDITION_CHORD_MS = 1200L
-private const val CHORD_AUDITION_FILE_NAME = "accord.mid"
 
 /** Valeur de pitch bend « pas de déviation ». */
 private const val PITCH_BEND_CENTER = 8192
@@ -248,7 +251,7 @@ class RecordingViewModel : ViewModel() {
     private var previewJob: Job? = null
 
     // Note jouée seule au piano pendant qu'on fait défiler la roue des notes.
-    private var auditionPlayer: MediaPlayer? = null
+    private var auditionPlayer: TempoPlayer? = null
 
     // Lecture en cours quand l'utilisateur a commencé à faire glisser le curseur : elle reprend au lâcher.
     private var resumeAfterScrub = false
@@ -263,14 +266,16 @@ class RecordingViewModel : ViewModel() {
     val uiState: StateFlow<RecordingUiState> = _uiState.asStateFlow()
 
     /** Capture réelle au micro (nécessite la permission RECORD_AUDIO). */
-    fun startRecording() = start(AudioCaptureManager())
+    var backingProvider: (() -> BackingTake?)? = null
+
+    fun startRecording() = start(AudioCaptureManager(), backingProvider?.invoke())
 
     /**
      * Rejoue un [DemoScenario] à la place du micro — pour tester tout le
      * pipeline (clavier, export) sans chanter, ex. dans un lieu où on ne peut
      * pas faire de bruit. Aucune permission requise.
      */
-    fun startDemo(scenario: DemoScenario = DemoScenario.STANDARD) = start(SyntheticVoiceSource(scenario = scenario))
+    fun startDemo(scenario: DemoScenario = DemoScenario.STANDARD, backing: BackingTake? = null) = start(SyntheticVoiceSource(scenario = scenario), backing)
 
     /**
      * Importe un fichier audio (ex: une prise du Dictaphone de l'iPhone) et
@@ -293,8 +298,9 @@ class RecordingViewModel : ViewModel() {
         }
     }
 
-    private fun start(source: AudioSource) {
+    private fun start(source: AudioSource, backing: BackingTake? = null) {
         if (captureJob != null) return
+        auditionPlayer?.stop(); auditionPlayer = null
         stopPreview()
         rawFrameLog.clear()
         tapSegments.clear()
@@ -313,13 +319,15 @@ class RecordingViewModel : ViewModel() {
             RecordingUiState(
                 isRecording = true,
                 completedNotes = it.completedNotes,
-                projectBpm = it.projectBpm,
+                projectBpm = backing?.bpm ?: it.projectBpm,
+                backingProjectId = backing?.projectId,
                 isMetronomeEnabled = it.isMetronomeEnabled,
                 isQuantizeEnabled = it.isQuantizeEnabled,
+                loopEnabled = it.loopEnabled,
                 isPitchBendEnabled = it.isPitchBendEnabled,
                 isPitchCorrectionEnabled = it.isPitchCorrectionEnabled,
                 projectScale = it.projectScale,
-                exportBpm = it.exportBpm
+                exportBpm = backing?.bpm ?: it.exportBpm
             )
         }
 
@@ -328,7 +336,7 @@ class RecordingViewModel : ViewModel() {
         beatOriginMs = 0L
         takeBpm = _uiState.value.projectBpm ?: _uiState.value.exportBpm
         val bpm = _uiState.value.projectBpm
-        val click = if (bpm != null && source is AudioCaptureManager) Metronome() else null
+        val click = if (backing == null && bpm != null && source is AudioCaptureManager) Metronome() else null
         metronome = click
         if (click != null && bpm != null) {
             val keepClicking = _uiState.value.isMetronomeEnabled
@@ -356,6 +364,10 @@ class RecordingViewModel : ViewModel() {
                 var lagCount = 0
                 var lastLagLog = SystemClock.elapsedRealtime()
                 withContext(Dispatchers.Default) { newPipeline.run().collect { frame ->
+                    if (backing != null) beatOriginMs = -backing.offsetMs(source.audioPositionMsAt(backing.nanoTime))
+                    if (click != null) source.audioPositionMsAt(click.beatNanoTime(COUNT_IN_BEATS))?.let {
+                        beatOriginMs = it.coerceAtLeast(0L)
+                    }
                     rawFrameLog.add(
                         RawPitchFrame(
                             timestampMs = frame.timestampMs,
@@ -407,6 +419,10 @@ class RecordingViewModel : ViewModel() {
             // Bouton encore maintenu au moment de l'arrêt : la note se termine là.
             closeHeldNote()
 
+            if (backing != null) {
+                // L'origine négative garde les silences avant la voix dans la timeline du projet.
+                beatOriginMs = -backing.offsetMs(source.audioPositionMsAt(backing.nanoTime))
+            }
             if (click != null) {
                 click.stop()
                 // Instant où le 1er temps après le décompte a été entendu, placé dans
@@ -522,6 +538,7 @@ class RecordingViewModel : ViewModel() {
                 heldNoteCount = 0,
                 pitchTrail = emptyList(),
                 takeTrail = null,
+                backingProjectId = null,
                 cursorMs = null
             )
         }
@@ -585,7 +602,7 @@ class RecordingViewModel : ViewModel() {
         _uiState.update { it.copy(isPitchBendEnabled = !it.isPitchBendEnabled) }
     }
 
-    /** Tempo du projet donné avant la prise (null = aucun : pas de décompte ni de quantification). */
+    /** Tempo du projet donné avant la prise (null = aucun décompte ; le calage utilise le tempo de la prise). */
     fun setProjectBpm(bpm: Int?) {
         if (_uiState.value.isRecording || _uiState.value.isRefining) return
         val chosen = bpm?.coerceIn(MIN_EXPORT_BPM, MAX_EXPORT_BPM)
@@ -595,7 +612,7 @@ class RecordingViewModel : ViewModel() {
                 projectBpm = chosen,
                 exportBpm = chosen ?: it.exportBpm,
                 isMetronomeEnabled = it.isMetronomeEnabled && bpm != null,
-                isQuantizeEnabled = it.isQuantizeEnabled && bpm != null
+                isQuantizeEnabled = it.isQuantizeEnabled
             )
         }
     }
@@ -603,6 +620,12 @@ class RecordingViewModel : ViewModel() {
     fun toggleMetronome() {
         _uiState.update { it.copy(isMetronomeEnabled = !it.isMetronomeEnabled && it.projectBpm != null) }
     }
+
+    /** Le dessin utilise le temps de la prise originale, même quand son écoute change de BPM. */
+    fun gridBpm(): Int = if (_uiState.value.isRecording || _uiState.value.takeTrail != null) takeBpm
+        else _uiState.value.projectBpm ?: _uiState.value.exportBpm
+
+    fun gridOriginMs(): Long = beatOriginMs
 
     /** Notes telles qu'écrites dans le MIDI, avec l'index de chacune dans completedNotes. */
     private class ExportedNotes(val kept: List<Int>, val originalNotes: List<NoteEvent>, val outputNotes: List<NoteEvent>)
@@ -619,22 +642,22 @@ class RecordingViewModel : ViewModel() {
 
         // Le MIDI est écrit au tempo du projet de l'utilisateur : importé dans un
         // projet FL Studio à ce même tempo, chaque note tombe à son instant réel.
-        // La quantification n'est proposée qu'avec un tempo donné avant la prise :
-        // sans décompte, la grille ne tomberait pas sur les temps chantés.
-        val quantizeOn = state.isQuantizeEnabled && state.projectBpm != null
+        // Sans décompte, le zéro de la prise sert d'origine à la grille affichée.
+        val quantizeOn = state.isQuantizeEnabled
         val tempo = state.projectBpm ?: takeBpm
         val timedNotes = alignedNotes.map { note ->
             val start = scaleTime(note.startTimeMs, takeBpm, tempo)
             note.copy(startTimeMs = start, endTimeMs = scaleTime(note.endTimeMs, takeBpm, tempo).coerceAtLeast(start + 1))
         }
-        val outputNotes = if (quantizeOn) quantize(timedNotes, gridMs = 60_000.0 / tempo / 4) else timedNotes
+        val outputNotes = if (quantizeOn) snapMelodyToBeatGrid(timedNotes, tempo) else timedNotes
         return ExportedNotes(kept, originalNotes, outputNotes)
     }
 
     /** Affiche le calage sur le piano roll en gardant le repère temporel de la voix originale. */
     fun notesForDisplay(): List<NoteEvent> {
         val state = _uiState.value
-        if (state.isRecording || state.isRefining) return state.completedNotes
+        if (state.isRecording || state.isRefining) return if (state.isQuantizeEnabled)
+            snapMelodyToBeatGrid(state.completedNotes, takeBpm, beatOriginMs) else state.completedNotes
         val exported = exportedNotes(state)
         val tempo = state.projectBpm ?: takeBpm
         val corrected = exported.kept.zip(exported.outputNotes).associate { (index, note) ->
@@ -719,29 +742,26 @@ class RecordingViewModel : ViewModel() {
 
     /** Fait entendre l'accord [chord] bâti sur [root], dans la gamme des accords. */
     fun auditionChord(root: Int, chord: Chord) {
-        val dir = previewDir ?: return
-        auditionPlayer?.release()
-        auditionPlayer = try {
-            val pitches = chordPitches(root, chord.size, _uiState.value.chordScale, chord.color)
-            val file = File(dir, CHORD_AUDITION_FILE_NAME)
-            file.writeBytes(MidiFileWriter().write(pitches.map { NoteEvent(it, 0L, AUDITION_CHORD_MS, AUDITION_VELOCITY) }))
-            MediaPlayer().apply {
-                setDataSource(file.path)
-                prepare()
-                start()
-            }
-        } catch (e: Exception) {
-            null
-        }
+        val pitches = chordPitches(root, chord.size, _uiState.value.chordScale, chord.color)
+        audition(pitches.map { NoteEvent(it, 0L, AUDITION_CHORD_MS, AUDITION_VELOCITY) })
     }
 
     /**
-     * Écoute au piano : joue le fichier MIDI tel qu'il serait exporté (mêmes
-     * options), par le synthé General MIDI intégré à Android (programme 0 =
-     * piano). Un 2e appui arrête la lecture.
+     * Écoute avec le piano échantillonné : mêmes notes, accords et options que le MIDI.
+     * Un deuxième appui arrête la lecture.
      */
+    fun toggleLoop() {
+        if (_uiState.value.isRecording || _uiState.value.isRefining) return
+        val playing = previewPlayer != null
+        stopPreview()
+        _uiState.update { it.copy(loopEnabled = !it.loopEnabled,
+            cursorMs = if (!it.loopEnabled) beatOriginMs else it.cursorMs) }
+        if (playing) togglePreview()
+    }
+
     fun togglePreview() {
         if (previewPlayer != null) { stopPreview(); return }
+        auditionPlayer?.stop(); auditionPlayer = null
         val state = _uiState.value
         if (state.completedNotes.isEmpty() || state.isRecording || state.isRefining) return
         val tempo = state.projectBpm ?: takeBpm
@@ -757,13 +777,13 @@ class RecordingViewModel : ViewModel() {
         val origin = beatOriginMs
         val rawStart = state.cursorMs ?: (state.completedNotes.minOf { it.startTimeMs } - PREVIEW_LEAD_IN_MS)
         val player = try {
-            TempoPlayer(notes, (rawStart - origin).coerceAtLeast(0L).toDouble() * takeBpm / DEFAULT_PROJECT_BPM, tempo, bends)
+            TempoPlayer(notes, (rawStart - origin).coerceAtLeast(0L).toDouble() * takeBpm / DEFAULT_PROJECT_BPM, tempo, bends, loopEnabled = state.loopEnabled)
         } catch (e: Exception) {
             _uiState.update { it.copy(errorMessage = "Écoute impossible : ${e.message}") }
             return
         }
         previewPlayer = player
-        _uiState.update { it.copy(playbackPositionMs = rawStart.coerceAtLeast(origin)) }
+        _uiState.update { it.copy(playbackPositionMs = origin + scaleTime(player.positionMs().toLong(), DEFAULT_PROJECT_BPM, takeBpm)) }
         player.start()
         previewJob = viewModelScope.launch {
             while (true) {
@@ -790,6 +810,7 @@ class RecordingViewModel : ViewModel() {
 
     /** Arrête l'écoute ; le curseur reste là où la lecture en était (pause). */
     fun stopPreview() {
+        auditionPlayer?.stop(); auditionPlayer = null
         previewJob?.cancel()
         previewJob = null
         previewPlayer?.stop()
@@ -823,21 +844,14 @@ class RecordingViewModel : ViewModel() {
 
     /** Joue une seule note au piano (roue de choix des notes, réglage de la force). */
     fun auditionNote(midiNote: Int, velocity: Int = AUDITION_VELOCITY) {
-        val dir = previewDir ?: return
-        auditionPlayer?.release()
+        audition(listOf(NoteEvent(midiNote, 0L, AUDITION_NOTE_MS, velocity)))
+    }
+
+    private fun audition(notes: List<NoteEvent>) {
+        stopPreview()
         auditionPlayer = try {
-            val file = File(dir, "note_${midiNote}_$velocity.mid")
-            if (!file.exists()) {
-                file.writeBytes(MidiFileWriter().write(listOf(NoteEvent(midiNote, 0L, AUDITION_NOTE_MS, velocity))))
-            }
-            MediaPlayer().apply {
-                setDataSource(file.path)
-                prepare()
-                start()
-            }
-        } catch (e: Exception) {
-            null
-        }
+            TempoPlayer(notes, 0.0, DEFAULT_PROJECT_BPM).also { it.start() }
+        } catch (_: Exception) { null }
     }
 
     /**
@@ -851,6 +865,21 @@ class RecordingViewModel : ViewModel() {
             if (index !in state.completedNotes.indices) return@update state
             state.copy(completedNotes = state.completedNotes.toMutableList().also { it[index] = note })
         }
+    }
+
+    fun canShiftOctave(direction: Int): Boolean {
+        val current = _uiState.value
+        return direction in listOf(-1, 1) && !current.isRecording && !current.isRefining &&
+            canTransposeOctaves(withChords(current.completedNotes, current.chords, current.chordScale), direction)
+    }
+
+    /** Déplace toute la mélodie ; les accords suivent leurs fondamentales et l'écoute reprend au curseur. */
+    fun shiftOctave(direction: Int) {
+        if (!canShiftOctave(direction)) return
+        val playing = previewPlayer != null
+        stopPreview()
+        _uiState.update { it.copy(completedNotes = transposeOctaves(it.completedNotes, direction)) }
+        if (playing) togglePreview()
     }
 
     /** Supprime une note (ex : un bruit pris pour une note). */
@@ -869,7 +898,7 @@ class RecordingViewModel : ViewModel() {
 
     override fun onCleared() {
         stopPreview()
-        auditionPlayer?.release()
+        auditionPlayer?.stop()
         pipeline?.stop()
         metronome?.stop()
         super.onCleared()

@@ -1,5 +1,7 @@
 package com.example.voicetomidi.ui
 
+import com.example.voicetomidi.audio.fourBarDurationMs
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -202,9 +204,8 @@ fun ProjectScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val project = uiState.projects.firstOrNull { it.id == projectId }
-    // Arriver sur un projet repart du début ; le quitter coupe le son.
-    LaunchedEffect(projectId) { viewModel.resetPosition() }
-    DisposableEffect(Unit) { onDispose { viewModel.stop() } }
+    // Le même lecteur continue pendant la navigation entre projet, Mélodie et Drums.
+    LaunchedEffect(projectId) { viewModel.selectProject(projectId) }
     var menuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -224,7 +225,8 @@ fun ProjectScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val isPlaying = uiState.playingProjectId == project.id
-    val position = uiState.positionMs.coerceAtMost(project.durationMs)
+    val playbackDuration = if (project.loopEnabled) fourBarDurationMs(project.bpm) else project.durationMs
+    val position = uiState.positionMs.coerceAtMost(playbackDuration)
 
     Column(
         modifier = modifier
@@ -259,6 +261,8 @@ fun ProjectScreen(
                 },
                 canAlign = project.tracks.any { it.notes.isNotEmpty() }
             )
+            LoopPlaybackButton(selected = project.loopEnabled, onToggle = { viewModel.toggleLoop(project.id) },
+                enabled = project.tracks.any { it.notes.isNotEmpty() }, modifier = Modifier.fillMaxWidth())
             uiState.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (project.tracks.isEmpty()) {
                 EmoCard {
@@ -273,7 +277,7 @@ fun ProjectScreen(
                 Transport(
                     isPlaying = isPlaying,
                     positionMs = position,
-                    durationMs = project.durationMs,
+                    durationMs = playbackDuration,
                     hasAudibleTrack = project.tracks.any { !it.muted },
                     onTogglePlay = { viewModel.togglePlay(project.id) }
                 )
@@ -281,7 +285,7 @@ fun ProjectScreen(
                     TrackRow(
                         track = track.copy(notes = track.notesAtTempo(project.bpm)),
                         bpm = project.bpm,
-                        totalMs = project.durationMs,
+                        totalMs = playbackDuration,
                         positionMs = position.takeIf { isPlaying || it > 0L },
                         onToggleMute = { viewModel.toggleMute(project.id, track.id) },
                         onSeek = { viewModel.seek(project.id, it) },

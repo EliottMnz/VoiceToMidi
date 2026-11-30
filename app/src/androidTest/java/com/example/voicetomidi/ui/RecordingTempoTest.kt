@@ -19,6 +19,9 @@ class RecordingTempoTest {
             instrumentation.runOnMainSync {
                 val original = recording.melodyForComposition()
                 assertTrue(original.isNotEmpty())
+                assertTrue(recording.uiState.value.isQuantizeEnabled)
+                original.forEach { assertEquals(0L, it.startTimeMs % 125L) }
+                assertEquals(original, recording.notesForDisplay())
                 recording.setProjectBpm(240)
                 val fast = recording.melodyForComposition()
                 assertEquals(original.map { it.midiNote }, fast.map { it.midiNote })

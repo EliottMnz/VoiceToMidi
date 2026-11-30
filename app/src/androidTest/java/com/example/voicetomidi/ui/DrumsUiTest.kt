@@ -51,7 +51,10 @@ class DrumsUiTest {
                 assertEquals(6, drums.uiState.value.hits.size)
                 assertEquals(DrumInstrument.OPEN_HAT, drums.uiState.value.hits[2].instrument)
                 assertTrue(drums.uiState.value.recording)
+                assertTrue(drums.uiState.value.quantized)
+                drums.notes().forEach { assertEquals(0L, it.startTimeMs % 125L) }
                 drums.stopRecording()
+                drums.notes().forEach { assertEquals(0L, it.startTimeMs % 125L) }
                 val id = projects.createProject("Avec batterie")
                 projects.addDrums(id, drums.notes(), drums.uiState.value.bpm)
                 val saved = ProjectsViewModel().apply { attach(folder, folder) }

@@ -1,6 +1,7 @@
 package com.example.voicetomidi.audio
 
 import com.example.voicetomidi.notes.NoteEvent
+import com.example.voicetomidi.pitch.YinPitchDetector
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -14,8 +15,11 @@ class TempoRendererTest {
         renderer.render(second)
         assertEquals(3000.0, renderer.positionMs, 0.001)
         // Le La reste a 440 Hz meme a tempo double.
-        val crossings = second.indices.drop(1).count { second[it - 1] <= 0 && second[it] > 0 }
-        assertEquals(440.0, crossings.toDouble(), 2.0)
+        // Un vrai piano contient des harmoniques : compter les passages par zéro serait trompeur.
+        val pitch = YinPitchDetector(TempoRenderer.SAMPLE_RATE).detectPitch(
+            FloatArray(4096) { second[10000 + it] / 32768f })
+        assertNotNull(pitch.frequencyHz)
+        assertEquals(440.0, pitch.frequencyHz!!.toDouble(), 3.0)
         renderer.bpm = 60
         renderer.render(second)
         assertEquals(3500.0, renderer.positionMs, 0.001)

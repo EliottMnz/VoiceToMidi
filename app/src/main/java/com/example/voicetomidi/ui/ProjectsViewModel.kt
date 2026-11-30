@@ -1,6 +1,7 @@
 package com.example.voicetomidi.ui
 
 import com.example.voicetomidi.audio.TempoPlayer
+import com.example.voicetomidi.audio.fourBarDurationMs
 import com.example.voicetomidi.project.DEFAULT_PROJECT_BPM
 import com.example.voicetomidi.project.MIN_PROJECT_BPM
 import com.example.voicetomidi.project.MAX_PROJECT_BPM
@@ -8,6 +9,7 @@ import com.example.voicetomidi.project.scaleTime
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.voicetomidi.notes.NoteEvent
+import com.example.voicetomidi.project.BackingTake
 import com.example.voicetomidi.project.Project
 import com.example.voicetomidi.project.ProjectJson
 import com.example.voicetomidi.project.ProjectTrack
@@ -28,7 +30,8 @@ data class ProjectsUiState(
     /** Position de lecture dans le projet écouté (ms), gardée en pause. */
     val positionMs: Long = 0L,
     val lastBpm: Int = DEFAULT_PROJECT_BPM,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val selectedProjectId: Long? = null
 )
 
 private const val PROJECTS_FILE_NAME = "projets.json"
@@ -68,7 +71,10 @@ class ProjectsViewModel : ViewModel() {
             if (file.exists()) org.json.JSONObject(file.readText()).optInt("lastBpm", DEFAULT_PROJECT_BPM)
                 .coerceIn(MIN_PROJECT_BPM, MAX_PROJECT_BPM) else DEFAULT_PROJECT_BPM
         } catch (_: Exception) { DEFAULT_PROJECT_BPM }
-        _uiState.update { it.copy(projects = saved, lastBpm = lastBpm) }
+        val selected = try {
+            org.json.JSONObject(file.readText()).optLong("selectedProjectId", -1).takeIf { id -> saved.any { it.id == id } }
+        } catch (_: Exception) { null }
+        _uiState.update { it.copy(projects = saved, lastBpm = lastBpm, selectedProjectId = selected ?: saved.lastOrNull()?.id) }
     }
 
     fun project(id: Long): Project? = _uiState.value.projects.firstOrNull { it.id == id }
@@ -81,10 +87,27 @@ class ProjectsViewModel : ViewModel() {
 
     /** Crée un projet vide et renvoie son id. */
     fun createProject(name: String, bpm: Int = _uiState.value.lastBpm): Long {
+        resetPosition()
         val id = newId()
-        _uiState.update { it.copy(lastBpm = bpm.coerceIn(MIN_PROJECT_BPM, MAX_PROJECT_BPM)) }
+        _uiState.update { it.copy(lastBpm = bpm.coerceIn(MIN_PROJECT_BPM, MAX_PROJECT_BPM), selectedProjectId = id) }
         updateProjects { it + Project(id = id, name = name.trim().ifEmpty { suggestedProjectName() }, bpm = bpm.coerceIn(MIN_PROJECT_BPM, MAX_PROJECT_BPM)) }
         return id
+    }
+
+    /** Un seul projet contrôle le lecteur flottant ; changer de sélection repart du début. */
+    fun selectProject(id: Long) {
+        if (project(id) == null || _uiState.value.selectedProjectId == id) return
+        resetPosition()
+        _uiState.update { it.copy(selectedProjectId = id) }
+        save()
+    }
+
+    /** Instant entendu, utilisé pour placer une nouvelle piste par-dessus la lecture courante. */
+    fun recordingAnchor(): BackingTake? {
+        val id = _uiState.value.playingProjectId ?: return null
+        val project = project(id) ?: return null
+        val audio = player ?: return null
+        return BackingTake(id, project.bpm, scaleTime(audio.positionMs().toLong(), DEFAULT_PROJECT_BPM, project.bpm), System.nanoTime())
     }
 
     fun renameProject(id: Long, name: String) {
@@ -93,7 +116,7 @@ class ProjectsViewModel : ViewModel() {
     }
 
     fun deleteProject(id: Long) {
-        if (_uiState.value.playingProjectId == id) stop()
+        if (_uiState.value.playingProjectId == id || _uiState.value.selectedProjectId == id) resetPosition()
         updateProjects { projects -> projects.filterNot { it.id == id } }
     }
 
@@ -151,6 +174,7 @@ class ProjectsViewModel : ViewModel() {
 
     /** Lecture / pause du projet : toutes les pistes non coupées, ensemble. */
     fun togglePlay(projectId: Long) {
+        selectProject(projectId)
         if (_uiState.value.playingProjectId == projectId) {
             pause()
             return
@@ -204,15 +228,25 @@ class ProjectsViewModel : ViewModel() {
         restartIfPlaying(projectId)
     }
 
+    fun toggleLoop(projectId: Long) {
+        updateProject(projectId) { it.copy(loopEnabled = !it.loopEnabled) }
+        if (_uiState.value.playingProjectId == projectId) {
+            stopPlayer()
+            play(projectId, 0L)
+        }
+    }
+
     private fun play(projectId: Long, fromMs: Long) {
         val project = project(projectId) ?: return
         val audible = project.tracks.filterNot { it.muted }
         if (audible.isEmpty() || project.durationMs == 0L) return
-        val start = if (fromMs >= project.durationMs) 0L else fromMs
+        val duration = if (project.loopEnabled) fourBarDurationMs(project.bpm) else project.durationMs
+        val start = if (project.loopEnabled) fromMs.coerceAtLeast(0L) % duration else if (fromMs >= duration) 0L else fromMs
         val audio = try {
             TempoPlayer(audible.filter { it.kind == TrackKind.MELODY }.flatMap { it.notesAtTempo(DEFAULT_PROJECT_BPM) },
                 start.toDouble() * project.bpm / DEFAULT_PROJECT_BPM, project.bpm,
-                drumNotes = audible.filter { it.kind == TrackKind.DRUMS }.flatMap { it.notesAtTempo(DEFAULT_PROJECT_BPM) })
+                drumNotes = audible.filter { it.kind == TrackKind.DRUMS }.flatMap { it.notesAtTempo(DEFAULT_PROJECT_BPM) },
+                loopEnabled = project.loopEnabled)
         } catch (e: Exception) {
             _uiState.update { it.copy(errorMessage = "Écoute impossible : ${e.message}") }
             return
@@ -274,7 +308,10 @@ class ProjectsViewModel : ViewModel() {
         updateProjects { projects -> projects.map { if (it.id == id) change(it) else it } }
 
     private fun updateProjects(change: (List<Project>) -> List<Project>) {
-        _uiState.update { it.copy(projects = change(it.projects)) }
+        _uiState.update {
+            val updated = change(it.projects)
+            it.copy(projects = updated, selectedProjectId = it.selectedProjectId?.takeIf { id -> updated.any { p -> p.id == id } } ?: updated.lastOrNull()?.id)
+        }
         save()
     }
 
@@ -284,7 +321,8 @@ class ProjectsViewModel : ViewModel() {
             // Écriture dans un fichier à côté puis renommage : jamais de fichier à moitié écrit.
             val temp = File(file.parentFile, "${file.name}.tmp")
             temp.writeText(org.json.JSONObject(ProjectJson.encode(_uiState.value.projects))
-                .put("lastBpm", _uiState.value.lastBpm).toString())
+                .put("lastBpm", _uiState.value.lastBpm)
+                .put("selectedProjectId", _uiState.value.selectedProjectId ?: org.json.JSONObject.NULL).toString())
             temp.renameTo(file)
         } catch (e: Exception) {
             // Sauvegarde ratée (disque plein...) : les projets restent en mémoire.

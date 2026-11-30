@@ -50,7 +50,8 @@ data class Project(
     val id: Long,
     val name: String,
     val tracks: List<ProjectTrack> = emptyList(),
-    val bpm: Int = DEFAULT_PROJECT_BPM
+    val bpm: Int = DEFAULT_PROJECT_BPM,
+    val loopEnabled: Boolean = false
 ) {
     val durationMs: Long get() = tracks.maxOfOrNull { it.durationAtTempo(bpm) } ?: 0L
 
@@ -78,6 +79,7 @@ object ProjectJson {
                 .put("id", project.id)
                 .put("name", project.name)
                 .put("bpm", project.bpm)
+                .put("loopEnabled", project.loopEnabled)
                 .put("tracks", JSONArray(project.tracks.map { track ->
                     JSONObject()
                         .put("id", track.id)
@@ -102,6 +104,7 @@ object ProjectJson {
                 id = project.getLong("id"),
                 name = project.getString("name"),
                 bpm = project.optInt("bpm", DEFAULT_PROJECT_BPM).coerceIn(MIN_PROJECT_BPM, MAX_PROJECT_BPM),
+                loopEnabled = project.optBoolean("loopEnabled", false),
                 tracks = (0 until tracks.length()).map { j ->
                     val track = tracks.getJSONObject(j)
                     val notes = track.getJSONArray("notes")

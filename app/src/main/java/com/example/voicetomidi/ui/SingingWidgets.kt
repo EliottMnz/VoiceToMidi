@@ -114,7 +114,9 @@ fun PitchTrail(
     /** Notes ajoutées par les accords : dessinées plus pâles, on ne les touche pas. */
     chordNotes: List<NoteEvent> = emptyList(),
     /** Notes choisies pour un accord : elles ressortent en blanc. */
-    highlightedNotes: Set<Int> = emptySet()
+    highlightedNotes: Set<Int> = emptySet(),
+    bpm: Int = 120,
+    gridOriginMs: Long = 0
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val background = MaterialTheme.colorScheme.surface
@@ -127,6 +129,7 @@ fun PitchTrail(
     val textMeasurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall
 
+    val timeGrid = rememberTimeGrid()
     val shown = takeTrail ?: points
 
     // 0 = fenêtre glissante de la prise en direct, 1 = vue de toute la prise.
@@ -247,13 +250,15 @@ fun PitchTrail(
             }
         }
         drawLine(octaveColor, Offset(gutter, 0f), Offset(gutter, size.height), strokeWidth = 1f)
+        val liveEnd = shown.lastOrNull()?.timestampMs ?: TRAIL_WINDOW_MS
+        val windowStart = lerp((liveEnd - TRAIL_WINDOW_MS).toFloat(), (overview?.startMs ?: 0L).toFloat(), z)
+        val windowEnd = lerp(liveEnd.toFloat(), (overview?.endMs ?: liveEnd).toFloat(), z)
+        val usableWidth = size.width - gutter - 12.dp.toPx() * z
+        timeGrid.draw(this, windowStart.toDouble(), windowEnd.toDouble(), bpm, gridOriginMs,
+            left = gutter, right = gutter + usableWidth)
         if (shown.isEmpty()) return@Canvas
 
-        clipRect(left = gutter) {
-            val liveEnd = shown.last().timestampMs
-            val windowStart = lerp((liveEnd - TRAIL_WINDOW_MS).toFloat(), (overview?.startMs ?: 0L).toFloat(), z)
-            val windowEnd = lerp(liveEnd.toFloat(), (overview?.endMs ?: liveEnd).toFloat(), z)
-            val usableWidth = size.width - gutter - 12.dp.toPx() * z
+        clipRect(left = gutter, top = TIME_RULER_HEIGHT.toPx()) {
             fun x(t: Long) = gutter + (t - windowStart) / (windowEnd - windowStart) * usableWidth
 
             var heldSince: Long? = null
@@ -405,14 +410,16 @@ fun NoteTimingEditor(
     index: Int,
     edited: NoteEvent,
     onChange: (NoteEvent) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    bpm: Int = 120,
+    gridOriginMs: Long = 0
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val background = MaterialTheme.colorScheme.surface
+    val timeGrid = rememberTimeGrid()
     val neighbourColor = MaterialTheme.colorScheme.surfaceVariant
     val ghostColor = MaterialTheme.colorScheme.onSurfaceVariant
     val handleColor = MaterialTheme.colorScheme.onSurface
-    val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
 
     val original = notes[index]
     // Cadre fixe pendant l'édition, pour que la note reste sous le doigt.
@@ -473,18 +480,8 @@ fun NoteTimingEditor(
         val top = (size.height - barHeight) / 2
         val corner = CornerRadius(12.dp.toPx())
 
-        // Repères tous les dixièmes de seconde, plus marqués chaque seconde.
-        var tick = (windowStart / 100 + 1) * 100
-        while (tick < windowEnd) {
-            val isSecond = tick % 1000 == 0L
-            drawLine(
-                gridColor.copy(alpha = if (isSecond) 0.9f else 0.35f),
-                Offset(x(tick), 0f),
-                Offset(x(tick), size.height),
-                strokeWidth = if (isSecond) 1.5f else 1f
-            )
-            tick += 100
-        }
+        timeGrid.draw(this, windowStart.toDouble(), windowEnd.toDouble(), bpm, gridOriginMs,
+            left = padding, right = padding + usable)
 
         notes.forEachIndexed { i, note ->
             if (i == index || note.endTimeMs < windowStart || note.startTimeMs > windowEnd) return@forEachIndexed

@@ -116,13 +116,14 @@ fun RecordingScreen(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    viewModel.backingProvider = projects::recordingAnchor
     viewModel.diagnosticsDir = context.getExternalFilesDir("prises")
     viewModel.previewDir = context.cacheDir
     var showSettings by remember { mutableStateOf(false) }
     var showBpmDialog by remember { mutableStateOf(false) }
     var showSendSheet by remember { mutableStateOf(false) }
     val projectsState by projects.uiState.collectAsState()
-    val targetProject = targetProjectId?.let { id -> projectsState.projects.firstOrNull { it.id == id } }
+    val targetProject = (uiState.backingProjectId ?: targetProjectId)?.let { id -> projectsState.projects.firstOrNull { it.id == id } }
     // Retrouve le tempo du projet à son ouverture ; une prise déjà analysée garde son tempo source.
     LaunchedEffect(targetProjectId) {
         viewModel.setProjectBpm(targetProject?.bpm ?: uiState.projectBpm ?: projectsState.lastBpm)
@@ -143,7 +144,7 @@ fun RecordingScreen(
         viewModel.stopPreview()
         editingNoteIndex = index
         editingPitch = uiState.completedNotes.getOrNull(index)?.midiNote
-        editingTiming = uiState.completedNotes.getOrNull(index)
+        editingTiming = viewModel.notesForDisplay().getOrNull(index)
         editingVelocityPercent = uiState.completedNotes.getOrNull(index)?.velocity?.let(::velocityToPercent)
     }
     val stopEditing = {
@@ -309,6 +310,8 @@ fun RecordingScreen(
                 previewTiming = editingTiming,
                 chordNotes = chordNotes,
                 highlightedNotes = if (chordMode) chordSelection else emptySet(),
+                bpm = viewModel.gridBpm(),
+                gridOriginMs = viewModel.gridOriginMs(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(240.dp)
@@ -325,6 +328,34 @@ fun RecordingScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+
+            if (hasResult) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    EmoOutlinedButton(
+                        text = "−1 octave",
+                        onClick = { stopEditing(); viewModel.shiftOctave(-1) },
+                        enabled = viewModel.canShiftOctave(-1),
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center
+                    )
+                    EmoOutlinedButton(
+                        text = "+1 octave",
+                        onClick = { stopEditing(); viewModel.shiftOctave(1) },
+                        enabled = viewModel.canShiftOctave(1),
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            if (hasResult) LoopPlaybackButton(
+                selected = uiState.loopEnabled,
+                onToggle = viewModel::toggleLoop,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             uiState.errorMessage?.let { message -> ErrorCard(message) }
 
@@ -419,13 +450,15 @@ fun RecordingScreen(
     }
 
     editingNoteIndex?.let { index ->
-        val note = uiState.completedNotes.getOrNull(index)
+        val note = displayedNotes.getOrNull(index)
         if (note == null) {
             stopEditing()
         } else {
             NotePickerSheet(
+                bpm = viewModel.gridBpm(),
+                gridOriginMs = viewModel.gridOriginMs(),
                 position = index + 1,
-                notes = uiState.completedNotes,
+                notes = displayedNotes,
                 index = index,
                 timing = editingTiming ?: note,
                 onTimingChange = { editingTiming = it },
@@ -699,6 +732,7 @@ private fun SideAction(label: String, enabled: Boolean, onClick: () -> Unit) {
 @Composable
 private fun SettingsSheet(uiState: RecordingUiState, viewModel: RecordingViewModel, onDismiss: () -> Unit,
                           onTempoChange: (Int) -> Unit) {
+    val context = LocalContext.current
     val idle = !uiState.isRecording && !uiState.isRefining
     var bpmText by remember { mutableStateOf(uiState.projectBpm?.toString() ?: "") }
 
@@ -767,7 +801,7 @@ private fun SettingsSheet(uiState: RecordingUiState, viewModel: RecordingViewMod
                     SettingsDivider()
                     SettingsSwitchRow(
                         title = "Caler les notes sur le tempo",
-                        subtitle = "Quantification à la double-croche",
+                        subtitle = "Automatique · ligne proche, priorité aux temps principaux",
                         checked = uiState.isQuantizeEnabled,
                         enabled = true,
                         onToggle = viewModel::toggleQuantize
@@ -797,6 +831,16 @@ private fun SettingsSheet(uiState: RecordingUiState, viewModel: RecordingViewMod
                 )
             }
 
+            Text(
+                "Piano : Salamander Grand Piano V3 — Alexander Holm\n" +
+                    "CC BY 3.0 · sélection douce adaptée pour VoiceToMidi",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            TextButton(onClick = {
+                context.startActivity(Intent(Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://creativecommons.org/licenses/by/3.0/")))
+            }) { Text("Licence du piano") }
             Spacer(Modifier.height(8.dp))
         }
     }
@@ -814,6 +858,8 @@ private fun SettingsSheet(uiState: RecordingUiState, viewModel: RecordingViewMod
 @Composable
 private fun NotePickerSheet(
     position: Int,
+    bpm: Int,
+    gridOriginMs: Long,
     notes: List<NoteEvent>,
     index: Int,
     timing: NoteEvent,
@@ -875,6 +921,8 @@ private fun NotePickerSheet(
             }
 
             NoteTimingEditor(
+                bpm = bpm,
+                gridOriginMs = gridOriginMs,
                 notes = notes,
                 index = index,
                 edited = timing,

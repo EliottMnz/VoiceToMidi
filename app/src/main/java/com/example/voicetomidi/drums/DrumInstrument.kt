@@ -1,7 +1,7 @@
 package com.example.voicetomidi.drums
 
 import com.example.voicetomidi.notes.NoteEvent
-import kotlin.math.roundToLong
+import com.example.voicetomidi.notes.snapToBeatGrid
 
 /** Quatre éléments de batterie ; le hi-hat possède deux articulations sur la même ligne. */
 enum class DrumInstrument(val label: String, val midiNote: Int, val lane: Int) {
@@ -32,9 +32,8 @@ data class DrumHit(val id: Long, val instrument: DrumInstrument, val timeMs: Lon
 /** Calage polyphonique : deux frappes simultanées restent simultanées, sans couper les cymbales. */
 fun quantizeDrums(notes: List<NoteEvent>, bpm: Int): List<NoteEvent> {
     require(bpm in 40..300)
-    val grid = 60000.0 / bpm / 4
     return notes.map { note ->
-        val start = (note.startTimeMs / grid).roundToLong().let { (it * grid).roundToLong() }.coerceAtLeast(0)
+        val start = snapToBeatGrid(note.startTimeMs, bpm).coerceAtLeast(0)
         note.copy(startTimeMs = start, endTimeMs = start + note.durationMs.coerceAtLeast(1))
     }.sortedBy { it.startTimeMs }
 }

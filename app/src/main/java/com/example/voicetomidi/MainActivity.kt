@@ -13,9 +13,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +26,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.voicetomidi.ui.FloatingProjectPlayer
+import com.example.voicetomidi.ui.RecordingViewModel
+import com.example.voicetomidi.ui.DrumsViewModel
 import com.example.voicetomidi.ui.ProjectScreen
 import com.example.voicetomidi.ui.ProjectsScreen
 import com.example.voicetomidi.ui.ProjectsViewModel
@@ -52,8 +61,20 @@ class MainActivity : ComponentActivity() {
                     val projects: ProjectsViewModel = viewModel()
                     projects.attach(filesDir, cacheDir)
                     val projectsState by projects.uiState.collectAsState()
+                    val melody: RecordingViewModel = viewModel()
+                    val drums: DrumsViewModel = viewModel()
+                    val melodyState by melody.uiState.collectAsState()
+                    val drumsState by drums.uiState.collectAsState()
+                    val capturing = melodyState.isRecording || melodyState.isRefining || drumsState.recording || drumsState.analyzing
+                    val owner = LocalLifecycleOwner.current
+                    DisposableEffect(owner) {
+                        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) projects.pause() }
+                        owner.lifecycle.addObserver(observer)
+                        onDispose { owner.lifecycle.removeObserver(observer) }
+                    }
                     val goHome = { destination = Destination.HOME }
                     val openProject = { id: Long ->
+                        projects.selectProject(id)
                         openProjectId = id
                         destination = Destination.PROJECT
                     }
@@ -77,6 +98,7 @@ class MainActivity : ComponentActivity() {
                     BackHandler(enabled = destination != Destination.HOME, onBack = back)
 
                     // Comme sur iPhone : un écran plus profond arrive par la droite, le retour repart vers la droite.
+                    Box(Modifier.fillMaxSize().padding(innerPadding).imePadding()) {
                     AnimatedContent(
                         targetState = destination,
                         transitionSpec = {
@@ -87,7 +109,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         label = "navigation",
-                        modifier = Modifier.padding(innerPadding)
+                        modifier = Modifier.fillMaxSize()
                     ) { screen ->
                         when (screen) {
                             Destination.HOME -> HomeScreen(
@@ -102,7 +124,8 @@ class MainActivity : ComponentActivity() {
                                 projects = projects,
                                 targetProjectId = melodyTargetId,
                                 onBack = back,
-                                onSentToTarget = back
+                                onSentToTarget = back,
+                                viewModel = melody
                             )
                             Destination.COMPOSITION -> ProjectsScreen(
                                 viewModel = projects,
@@ -123,8 +146,10 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                             Destination.DRUMS -> DrumsScreen(projects = projects, targetProjectId = drumsTargetId,
-                                onBack = back, onSentToTarget = back)
+                                onBack = back, onSentToTarget = back, viewModel = drums)
                         }
+                    }
+                    FloatingProjectPlayer(projects, capturing, openProject)
                     }
                 }
             }
