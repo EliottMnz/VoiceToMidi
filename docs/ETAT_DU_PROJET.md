@@ -1,5 +1,7 @@
 # VoiceToMidi — état du projet
 
+*[English version](PROJECT_STATUS.md)*
+
 *Mis à jour le 27 octobre 2026 (refonte de l'interface, écoute au piano, correction des notes, accueil à trois modes). Ce document s'adresse à un humain ou à un agent IA qui reprend le projet : il explique le but, ce qui existe, comment ça marche, comment c'est mesuré, et ce qui reste ouvert.*
 
 > **Mise à jour du 1er décembre 2026.** Les sections 1 à 9 décrivent la partie Mélodie telle qu'elle était le 27 octobre. Ce qui a été ajouté depuis est décrit dans les sections datées en bas du document et l'emporte en cas de contradiction : tempo par projet, mode Drums et Beatbox, piano échantillonné (l'écoute n'utilise plus le synthé MIDI d'Android), grille de temps, calage automatique activé par défaut, boucle de 4 mesures, transposition par octave et lecteur de projet flottant. Aujourd'hui : **169 tests JUnit sur PC** (`./gradlew testDebugUnitTest`), dont 7 ignorés exprès (mesures sur des jeux de données externes).

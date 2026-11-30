@@ -1,116 +1,124 @@
 # VoiceToMidi
 
-Une appli Android qui **transforme une mélodie chantée en fichier MIDI**, à ouvrir ensuite dans FL Studio (ou n'importe quel logiciel de musique).
+*[Version française](README.fr.md)*
 
-On chante, on arrête, on récupère ses notes. Aucune connaissance en solfège n'est nécessaire.
+An Android app that **turns a sung melody into a MIDI file**, which you can then open in FL Studio (or any other music software).
 
-## Ce que fait l'appli
+You sing, you stop, you get your notes. No knowledge of music theory is needed.
 
-L'accueil propose trois modes :
+The app was built for the MITŘ course (VSB – Technical University of Ostrava), **variant 1, complex sensors**: it uses the **microphone** (recording and analysing the voice) and the **speaker** (metronome, playback). The user interface is in French.
 
-- **Mélodie** : on chante, l'appli écrit les notes.
-  - Enregistrement au micro, avec la courbe de la voix en direct.
-  - Pavé **« Maintiens pendant la note »** (facultatif) : on appuie au début de chaque note et on relâche à la fin. Le résultat est nettement plus précis.
-  - **Import d'un fichier audio** (m4a du Dictaphone de l'iPhone, mp3, wav…).
-  - À la fin, la mélodie entière s'affiche comme un piano roll, sur une grille de temps numérotée (1.1, 1.2…). On peut **l'écouter au piano** (un vrai piano échantillonné) depuis n'importe quel endroit (en faisant glisser le curseur), et **corriger une note** en la touchant : une roue fait défiler les notes, en jouant chacune au piano ; la loupe permet aussi de décaler ou d'allonger la note et de régler sa force.
-  - **Faire des accords** sous la mélodie, et **décaler toute la mélodie d'une octave** (−1 / +1 octave).
-  - Les notes sont **calées sur le tempo** par défaut (désactivable dans les réglages).
-  - **Boucle · 4 mesures** : réécoute en boucle des quatre premières mesures.
-  - **Export MIDI** au BPM de ton projet, ou **envoi dans la composition**.
-  - **Mode démo** sans micro : des voix synthétiques, dont « Au clair de la lune ».
-- **Composition** : des projets, chacun avec son tempo, qui rassemblent mélodies et drums. On écoute toutes les pistes ensemble, on coupe (mute) celles qu'on veut, on peut boucler les quatre premières mesures.
-  - Un **lecteur flottant**, déplaçable au doigt, reste visible sur tous les écrans : il lit le projet choisi pendant qu'on navigue, et une nouvelle prise (mélodie ou drums) lancée pendant la lecture se cale sur ce qu'on entend. Pour enregistrer par-dessus le projet, mieux vaut des écouteurs (sinon le micro capte aussi le haut-parleur).
-- **Drums** : une batterie jouable rouge mat (kick, snare, hi-hat et crash).
-  - Les frappes apparaissent sur une grille à quatre lignes.
-  - Maintenir le hi-hat l'ouvre ; un tap court le joue fermé.
-  - Enregistrement, écoute, tempo, calage automatique sur le tempo, boucle de 4 mesures, export MIDI et envoi dans un projet.
-  - **Beatbox** : enregistrement au micro ou import audio ; à l'arrêt, les attaques sont converties en percussions MIDI et automatiquement calées sur la grille du tempo choisi.
-  - **Mes sons** : dix exemples pour chacune des quatre percussions détectables (kick, snare, hi-hat fermé et ouvert). La crash reste jouable au pad mais est exclue de la reconnaissance vocale. La reconnaissance générique reste approximative.
-  - Toucher une frappe dans la grille permet de corriger son instrument ou de la supprimer.
+## What the app does
 
-## Installer le projet sur ton ordi
+The home screen offers three modes:
 
-### 1. Installer Android Studio
+- **Melody** (*Mélodie*): you sing, the app writes down the notes.
+  - Microphone recording, with a live pitch curve of the voice.
+  - **"Hold during the note"** pad (optional): press at the start of each note and release at the end. The result is noticeably more accurate.
+  - **Audio file import** (iPhone Voice Memos m4a, mp3, wav…).
+  - At the end, the whole melody is shown as a piano roll, on a numbered time grid (1.1, 1.2…). You can **listen to it on a piano** (a real sampled piano) from any point (by dragging the cursor), and **correct a note** by touching it: a wheel scrolls through the notes, playing each one on the piano; the zoom view also lets you move or lengthen the note and set its velocity.
+  - **Add chords** under the melody, and **shift the whole melody by an octave** (−1 / +1 octave).
+  - Notes are **snapped to the tempo** by default (can be turned off in the settings).
+  - **4-bar loop**: loops the first four bars during playback.
+  - **MIDI export** at your project's BPM, or **send to the composition**.
+  - **Demo mode** without a microphone: synthetic voices, including the French children's song "Au clair de la lune".
+- **Composition**: projects, each with its own tempo, that gather melodies and drums. All tracks play together, any track can be muted, and the first four bars can be looped.
+  - A **floating player**, which can be dragged with a finger, stays visible on every screen: it plays the selected project while you navigate, and a new take (melody or drums) started during playback is aligned with what you hear. To record over the project, headphones are recommended (otherwise the microphone also picks up the speaker).
+- **Drums**: a playable matte red drum kit (kick, snare, hi-hat and crash).
+  - Hits appear on a four-row grid.
+  - Holding the hi-hat opens it; a short tap plays it closed.
+  - Recording, playback, tempo, automatic snapping to the tempo, 4-bar loop, MIDI export and sending to a project.
+  - **Beatbox**: microphone recording or audio import; when you stop, the attacks are converted into MIDI percussion and automatically snapped to the grid of the chosen tempo.
+  - **My sounds** (*Mes sons*): ten examples for each of the four detectable percussion sounds (kick, snare, closed and open hi-hat). The crash can still be played on the pad but is excluded from voice recognition. Generic recognition (without personal examples) remains approximate.
+  - Touching a hit in the grid lets you change its instrument or delete it.
 
-Télécharge la **dernière version** d'Android Studio (gratuit, Windows / Mac / Linux) : https://developer.android.com/studio
+## Install the project on your computer
 
-Installe-le avec les options par défaut. Rien d'autre à installer : Java, Gradle et les outils Android sont téléchargés automatiquement.
+### 1. Install Android Studio
 
-### 2. Récupérer le projet
+Download the **latest version** of Android Studio (free, Windows / Mac / Linux): https://developer.android.com/studio
 
-Le plus simple, directement depuis Android Studio :
+Install it with the default options. Nothing else is needed: Java, Gradle and the Android tools are downloaded automatically.
 
-1. Sur l'écran d'accueil d'Android Studio : **Clone Repository** (ou, si un projet est déjà ouvert : **File → New → Project from Version Control**).
-2. Colle l'adresse : `https://github.com/EliottMnz/VoiceToMidi.git`
-3. **Clone**, puis **Trust Project** si Android Studio le demande.
+### 2. Get the project
 
-Sans Git : sur la page GitHub, bouton vert **Code → Download ZIP**, dézippe, puis dans Android Studio **File → Open** et choisis le dossier `VoiceToMidi`.
+The easiest way, directly from Android Studio:
 
-### 3. Attendre la synchronisation
+1. On the Android Studio welcome screen: **Clone Repository** (or, if a project is already open: **File → New → Project from Version Control**).
+2. Paste the URL: `https://github.com/EliottMnz/VoiceToMidi.git`
+3. **Clone**, then **Trust Project** if Android Studio asks.
 
-La première ouverture télécharge tout ce qu'il faut (barre de progression en bas, **compter 5 à 15 minutes**). Si Android Studio propose d'installer un composant manquant (SDK, « platform »…), accepte.
+Without Git: on the GitHub page, green button **Code → Download ZIP**, unzip it, then in Android Studio **File → Open** and choose the `VoiceToMidi` folder.
 
-### 4. Lancer l'appli
+### 3. Wait for the sync
 
-**Sur ton téléphone Android** (le mieux : le micro fonctionne vraiment) :
+The first opening downloads everything needed (progress bar at the bottom, **allow 5 to 15 minutes**). If Android Studio offers to install a missing component (SDK, "platform"…), accept.
 
-1. Active le mode développeur : **Paramètres → À propos du téléphone → Informations sur le logiciel**, puis touche **7 fois « Numéro de version »**.
-2. Dans **Paramètres → Options de développement**, active **Débogage USB**.
-3. Branche le téléphone en USB et accepte la fenêtre **« Autoriser le débogage USB ? »**.
-4. Choisis ton téléphone en haut d'Android Studio, puis clique sur ▶.
+### 4. Run the app
 
-**Sur l'émulateur** (sans téléphone) : **Tools → Device Manager → +** pour créer un appareil virtuel, puis ▶. Le **mode démo** marche sans micro. Pour chanter dans l'émulateur, il faut relier le micro du PC : bouton **⋯** de l'émulateur → **Microphone** → **« Virtual microphone uses host audio input »** (à réactiver à chaque démarrage de l'émulateur).
+**On your Android phone or tablet** (best option: the microphone really works):
 
-Il faut Android 7.0 ou plus récent.
+1. Enable developer mode: **Settings → About phone → Software information**, then tap **"Build number" 7 times**.
+2. In **Settings → Developer options**, enable **USB debugging**.
+3. Plug the device in via USB and accept the **"Allow USB debugging?"** dialog.
+4. Select your device at the top of Android Studio, then click ▶.
 
-## Récupérer les fichiers MIDI exportés
+**On the emulator** (no phone): **Tools → Device Manager → +** to create a virtual device, then ▶. **Demo mode** works without a microphone. To sing into the emulator, connect the PC microphone: emulator **⋯** button → **Microphone** → **"Virtual microphone uses host audio input"** (to be re-enabled every time the emulator starts).
 
-- Sur un téléphone : l'appli te demande où enregistrer le fichier (Téléchargements par exemple).
-- Sur l'émulateur : dans Android Studio, **View → Tool Windows → Device Explorer → `sdcard/Download`**, clic droit → **Save As**.
+Android 7.0 or newer is required. The app was tested on a Samsung Galaxy Tab A8 (Android 13) and on the emulator.
 
-Pour tester ta voix sans téléphone Android : enregistre-toi avec le Dictaphone de ton iPhone, glisse le fichier sur la fenêtre de l'émulateur (il arrive dans Téléchargements), puis utilise **Importer** dans le mode Mélodie.
+## Get the exported MIDI files
 
-## Lancer les tests
+- On a phone: the app asks where to save the file (Downloads, for example).
+- On the emulator: in Android Studio, **View → Tool Windows → Device Explorer → `sdcard/Download`**, right-click → **Save As**.
 
-Dans Android Studio : clic droit sur le dossier `app/src/test` → **Run 'Tests in…'**.
+To test your voice without an Android phone: record yourself with the iPhone Voice Memos app, drag the file onto the emulator window (it lands in Downloads), then use **Import** (*Importer*) in Melody mode.
 
-En ligne de commande :
+## Run the tests
+
+In Android Studio: right-click the `app/src/test` folder → **Run 'Tests in…'**.
+
+From the command line:
 
 ```
 ./gradlew testDebugUnitTest
 ```
 
-Sous Windows, il faut d'abord indiquer le Java fourni avec Android Studio :
+On Windows, first point to the Java bundled with Android Studio:
 
 ```
 set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr
 gradlew.bat testDebugUnitTest
 ```
 
-Les mesures sur vraies voix (jeu de données [vocadito](https://zenodo.org/records/5578807)) ne se lancent que si on les active. Voir `docs/ETAT_DU_PROJET.md`, section 5.
+There are currently **169 unit tests**, 7 of which are skipped on purpose: the measurements on real voices (the [vocadito](https://zenodo.org/records/5578807) dataset) and on the beatbox corpus only run when the datasets are provided. See [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md), section 5.
 
-## Organisation du code
+## Code organisation
 
 ```
 app/src/main/java/com/example/voicetomidi/
-├── audio/      micro, import de fichiers, voix de démo, métronome
-├── pitch/      détection de la hauteur de la voix (YIN)
-├── pipeline/   micro → hauteur + volume, image par image
-├── notes/      l'algorithme musical : découpage en notes, justesse, tonalité
-├── midi/       écriture du fichier MIDI
-└── ui/         écrans (Jetpack Compose) : accueil, mélodie, composition
+├── audio/      microphone, file import, demo voices, metronome, playback engine (piano, drums)
+├── pitch/      voice pitch detection (YIN)
+├── pipeline/   microphone → pitch + volume, frame by frame
+├── notes/      the musical algorithm: note segmentation, tuning, key, chords, rhythm grid
+├── midi/       MIDI file writing
+├── drums/      drum kit and beatbox recognition
+├── project/    Composition projects and their storage
+└── ui/         screens (Jetpack Compose): home, melody, drums, composition
 ```
 
-Le projet utilise Kotlin et Jetpack Compose.
+The project uses Kotlin and Jetpack Compose, with no external library beyond the standard Android/Compose ones.
 
-## Pour aller plus loin
+## Going further
 
-**[`CONTEXTE.md`](CONTEXTE.md)** : tout ce qu'il faut savoir pour développer une partie de l'appli (attentes, architecture, design, Composition, Drums et Beatbox). À donner à ton agent IA si tu en utilises un.
+**[`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md)** explains everything in detail: how the algorithms work, the measured results, the known limits and the next steps.
 
-**[`docs/ETAT_DU_PROJET.md`](docs/ETAT_DU_PROJET.md)** explique tout en détail : le fonctionnement des algorithmes, les résultats mesurés, les limites connues et les pistes pour la suite.
+**[`docs/CONTEXT.md`](docs/CONTEXT.md)**: everything you need to know to develop part of the app (expectations, architecture, design, Composition, Drums and Beatbox). Written to be handed to a developer or an AI coding agent.
 
-Dans Beatbox, le petit bouton **Mes sons** ouvre l'apprentissage : écoute du modèle, dix répétitions par instrument, réécoute de ta prise et réapprentissage séparé. Les prises validées sont conservées uniquement sur l'appareil pour leur réécoute.
+The original French versions are [`README.fr.md`](README.fr.md), [`docs/ETAT_DU_PROJET.md`](docs/ETAT_DU_PROJET.md) and [`CONTEXTE.md`](CONTEXTE.md).
 
-**Beatbox → Un par un** : enregistre séparément snare, kick puis hi-hat (ou choisis la percussion), après quatre temps de décompte. Écoute chaque prise, valide ou refais. La reconnaissance est plus tolérante et garde la percussion choisie ; les couches sont superposées et envoyées en pistes séparées dans la composition.
+In Beatbox, the small **My sounds** button opens the training panel: listen to the model sound, ten repetitions per instrument, replay your take and retrain each sound separately. Validated takes are kept only on the device, for replay.
 
-Le bouton **Écouter le tempo** fait entendre le BPM avant de commencer. Le métronome accompagne les prises Beatbox libres et guidées ; son clic dédié est filtré dans le signal analysé pour limiter les notes parasites, y compris sur les temps où tu joues.
+**Beatbox → One by one** (*Un par un*): record the snare, the kick then the hi-hat separately (or choose the percussion), after a four-beat count-in. Listen to each take, validate or redo it. Recognition is more tolerant and keeps the chosen percussion; the layers are stacked and sent as separate tracks to the composition.
+
+The **Listen to the tempo** button plays the BPM before you start. The metronome accompanies free and guided Beatbox takes; its dedicated click is filtered out of the analysed signal to avoid spurious hits, including on the beats you play.

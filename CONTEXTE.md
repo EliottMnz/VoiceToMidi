@@ -1,5 +1,7 @@
 # CONTEXTE — tout savoir pour développer la partie Drums de VoiceToMidi
 
+*[English version](docs/CONTEXT.md)*
+
 *Écrit le 27 octobre 2026 pour l'agent IA (et le développeur) qui reprend la partie **Drums**. À lire en entier avant de toucher au code. Le détail des algorithmes de la partie Mélodie est dans [`docs/ETAT_DU_PROJET.md`](docs/ETAT_DU_PROJET.md) ; ce fichier-ci se concentre sur ce qu'il faut savoir pour construire les Drums et les brancher sur le reste.*
 
 > **Mise à jour du 1er décembre 2026.** La partie Drums est maintenant faite (batterie jouable, Beatbox, envoi dans les projets) : les sections 1 à 12 donnent le contexte d'origine, les sections datées en bas décrivent ce qui existe aujourd'hui et l'emportent en cas de contradiction. Les sons de batterie viennent des WAV fournis (`DrumSampleBank`) ; l'ancien `DrumSynth` n'existe plus. Aujourd'hui : **169 tests JUnit sur PC**, dont 7 ignorés exprès.
