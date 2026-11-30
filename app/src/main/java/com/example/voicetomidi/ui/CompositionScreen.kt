@@ -96,7 +96,7 @@ fun ProjectsScreen(
                 EmoCard {
                     Text("Aucun projet", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Un projet rassemble des mélodies (et bientôt des drums) qui jouent ensemble. " +
+                        "Un projet rassemble des mélodies et des drums qui jouent ensemble. " +
                             "Crée-en un ici, ou envoie une mélodie depuis le mode Mélodie.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -152,6 +152,11 @@ private fun ProjectCard(project: Project, onClick: () -> Unit) {
         if (project.tracks.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 project.tracks.take(3).forEach { track ->
+                    if (track.kind == TrackKind.DRUMS) {
+                        DrumTimeline(track.notesAtTempo(project.bpm), project.bpm, null,
+                            Modifier.fillMaxWidth().height(24.dp).alpha(if (track.muted) 0.35f else 1f),
+                            compact = true, totalMs = project.durationMs)
+                    } else {
                     NoteStrip(
                         notes = track.notesAtTempo(project.bpm),
                         totalMs = project.durationMs,
@@ -160,6 +165,7 @@ private fun ProjectCard(project: Project, onClick: () -> Unit) {
                             .height(20.dp)
                             .alpha(if (track.muted) 0.35f else 1f)
                     )
+                    }
                 }
             }
         }
@@ -191,7 +197,8 @@ fun ProjectScreen(
     viewModel: ProjectsViewModel,
     onBack: () -> Unit,
     onAddMelody: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAddDrums: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val project = uiState.projects.firstOrNull { it.id == projectId }
@@ -273,6 +280,7 @@ fun ProjectScreen(
                 project.tracks.forEach { track ->
                     TrackRow(
                         track = track.copy(notes = track.notesAtTempo(project.bpm)),
+                        bpm = project.bpm,
                         totalMs = project.durationMs,
                         positionMs = position.takeIf { isPlaying || it > 0L },
                         onToggleMute = { viewModel.toggleMute(project.id, track.id) },
@@ -282,7 +290,7 @@ fun ProjectScreen(
                 }
             }
             EmoButton(text = "Ajouter une mélodie", onClick = onAddMelody, modifier = Modifier.fillMaxWidth())
-            EmoOutlinedButton(text = "Ajouter des drums · bientôt", onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth())
+            EmoOutlinedButton(text = "Ajouter des drums", onClick = onAddDrums, modifier = Modifier.fillMaxWidth())
         }
     }
 
@@ -386,7 +394,8 @@ private fun TrackRow(
     positionMs: Long?,
     onToggleMute: () -> Unit,
     onSeek: (Long) -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    bpm: Int = 120
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Row(
@@ -408,13 +417,17 @@ private fun TrackRow(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    if (track.muted) "coupée" else if (track.kind == TrackKind.MELODY) "${track.notes.size} notes" else "",
+                    if (track.muted) "coupée" else if (track.kind == TrackKind.MELODY) "${track.notes.size} notes" else "${track.notes.size} frappes",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            NoteStrip(
-                notes = track.notes,
+            if (track.kind == TrackKind.DRUMS) {
+                DrumTimeline(track.notes, bpm, positionMs, Modifier.fillMaxWidth().height(64.dp).alpha(if (track.muted) 0.4f else 1f),
+                    compact = true, totalMs = totalMs, onSeek = onSeek)
+            } else {
+                NoteStrip(
+                    notes = track.notes,
                 totalMs = totalMs,
                 positionMs = positionMs,
                 onSeek = onSeek,
@@ -425,6 +438,7 @@ private fun TrackRow(
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .alpha(if (track.muted) 0.4f else 1f)
             )
+            }
         }
         Box {
             TextButton(onClick = { menuOpen = true }) {

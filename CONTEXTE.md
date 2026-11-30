@@ -214,3 +214,112 @@ Autres attentes déjà exprimées pour la Composition, qui concernent aussi les 
 - Tap tempo : bouton compact à côté de la molette, BPM calculé dès le deuxième tap puis stabilisé sur les six derniers intervalles. Les doubles taps trop rapides sont ignorés ; une pause de plus de 1,5 s ou un réglage manuel réinitialise la série. Le BPM emprunte le même chemin de mise à jour et de sauvegarde que la molette.
 
 - Le bouton Tap tempo ouvre désormais un panneau flottant compact (largeur maximale 320 dp) avec une cible de frappe de 180 dp de haut et le BPM en direct. Ouvrir ne compte pas comme un tap ; fermer le panneau conserve le BPM choisi.
+
+
+## Mise à jour du 30 novembre 2026 — batterie jouable
+
+Le mode Drums remplace l'écran « Bientôt ». Il présente une grille à quatre lignes (Crash, Hi-hat, Snare, Kick), puis une batterie dessinée en Canvas : rouge mat du thème, ombres portées, deux cymbales et deux fûts. Aucun asset externe, aucune dépendance ajoutée.
+
+- `DrumInstrument` définit les notes GM 36 (kick), 38 (snare), 42 (hi-hat fermé), 46 (hi-hat ouvert), 49 (crash). L'ouverture est une articulation du hi-hat, pas un cinquième élément.
+- Le premier contact joue immédiatement et lance la prise. Maintenir le hi-hat 350 ms remplace la frappe enregistrée par une ouverture, sans doublon ; le son s'ouvre pendant le maintien. Un nouveau hi-hat fermé coupe la queue précédente. Les quatre éléments peuvent être joués avec plusieurs doigts.
+- `DrumSynth` génère des échantillons PCM déterministes. `DrumSoundPlayer` les précharge dans SoundPool hors du fil UI : les taps ne préparent pas de MediaPlayer. La première préparation affiche un état d'attente et désactive les éléments jusqu'au chargement.
+- `DrumsViewModel` conserve la prise en mémoire dans l'activité : enregistrement/arrêt, écoute, effacement confirmé, BPM et calage. Le tempo source est conservé et une reprise après changement de BPM recale les dates sources. `quantizeDrums` conserve la polyphonie et les durées des cymbales (ne pas utiliser le nettoyeur monophonique de Mélodie).
+- L'écoute et les projets utilisent `TempoPlayer`/`TempoRenderer` avec un paramètre `drumNotes` distinct des notes mélodiques : une seule horloge et des sons de batterie, sans transformer les numéros GM en piano. Les sons gardent leur timbre quand le tempo change.
+- Export MIDI par `MidiFileWriter.writeDrums` sur le canal 10 (index 9). `writeTogether` conserve son contrat mélodique ; il n'est pas utilisé pour écouter les projets mixtes.
+- Envoi à un projet existant ou nouveau via la feuille habituelle ; « Ajouter des drums » est actif dans un projet et reprend son BPM. Les pistes `DRUMS` et les notes existaient déjà dans le JSON : aucun changement de format nécessaire. Les bandes de batterie utilisent les lignes d'instruments.
+- Navigation : `drumsTargetId` suit le même modèle que `melodyTargetId`. Le retour au projet et les transitions respectent la profondeur ; quitter l'écran ou mettre l'application en arrière-plan arrête les sons et la prise.
+
+Tests ajoutés : polyphonie du calage, canal MIDI, validité des WAV, différenciation des sons, conversion du hi-hat, fin de lecture mixte ; test Android des quatre frappes, du maintien et de l'envoi/sauvegarde. Le son reste à valider à l'oreille sur un appareil physique.
+
+
+### Sons fournis — 30 novembre 2026
+
+Les sons synthétiques sont remplacés par les cinq WAV transmis par l'utilisateur dans `Untitled_Message.zip` : kick « stare », snare « hidden », hi-hat fermé « broken », hi-hat ouvert « SHADY » et crash « 18 in crash4 ». Les fichiers sont embarqués dans `app/src/main/resources/drums/`, avec les noms et empreintes sources dans `sources.json`.
+
+Les originaux (quatre WAV flottants stéréo, une crash Vorbis encapsulée dans un WAV FL Studio) sont convertis hors application en PCM 16 bits mono 44,1 kHz, sans normalisation de volume ni coupe de la fin. La crash dure environ 8 secondes. `DrumSampleBank` lit les WAV embarqués : la même banque sert à SoundPool et à TempoRenderer, y compris pour les projets sauvegardés. Le cache audio contient l'empreinte du WAV pour ne jamais réutiliser les anciens sons synthétiques. La durée des notes de percussion et du projet suit les samples réels ; changer de BPM ne coupe pas leur résonance. Le MIDI continue de contenir les notes GM, pas les fichiers audio.
+
+
+## Beatbox → MIDI — 30 novembre 2026
+
+Dans Drums, les onglets « Batterie » et « Beatbox » partagent les mêmes notes, samples, tempo, export et envoi dans la composition. Beatbox propose le micro, l'import audio, un indicateur de niveau, un apprentissage personnel et la correction d'une frappe en touchant la grille. L'analyse finale se fait après l'arrêt, comme la version Mélodie. Le son instrumental n'est pas rejoué pendant la capture micro pour éviter les réinjections acoustiques.
+
+Architecture :
+- `BeatboxPipeline` réutilise `AudioSource`, `AudioCaptureManager` (VOICE_RECOGNITION puis MIC), `toAnalysisWindows` et les constantes 2048/512 de `VoiceToMidiPipeline`. Capture limitée à 3 minutes ; conservation du PCM en mémoire seulement ; arrêt sur retour/arrière-plan.
+- `BeatboxAnalyzer` mesure le RMS, estime le bruit, détecte les attaques par hausses d'énergie et flux spectral, avec une réfractarité de 60 ms et une coupure après silence. Les événements sont datés dans l'audio, jamais à l'instant de fin de l'analyse. Le premier événement d'une nouvelle phrase est ramené au début de cette phrase.
+- `BeatboxFeatures` calcule un spectre FFT/Hann, des MFCC de l'attaque et du son, la durée, le centroïde, la platitude, les ratios grave/aigu, les passages par zéro et la décroissance. YIN, déjà employé pour Mélodie, fournit un indice de voisement ; sa hauteur seule ne peut pas identifier des percussions non harmoniques.
+- `BeatboxClassifier` utilise les voisins les plus proches, normalisés par dimension. Le modèle générique contient 1008 exemples de voix (descripteurs uniquement), issus de 21 participants AVP. Les 7 participants dont l'id est divisible par 4 sont exclus de l'entraînement.
+- « Apprendre mes sons » enregistre au moins trois exemples isolés par instrument. Quand les cinq classes sont apprises, les exemples personnels remplacent les exemples génériques. Chaque correction manuelle étiquette aussi le descripteur concerné. `BeatboxProfile` sauvegarde localement les descripteurs dans `beatbox_profile.json`, sans conserver la voix enregistrée.
+- Les décisions incertaines sont signalées « à vérifier ». Le corpus générique n'annote PAS de crash vocale : la proposition générique de crash est une heuristique de faible confiance, pas un modèle validé sur des crashs vocales. L'apprentissage des cinq sons est conseillé, en particulier pour distinguer crash et hi-hat ouvert.
+- Mapping explicite demandé : kick C1 = 36 ; snare D1 = 38 ; hi-hat F#1 = 42 ; open hat A#1 = 46 ; crash C#2 = 49. Les noms d'octave suivent ici la convention C1=36 ; les numéros et le canal MIDI 10 ne dépendent pas de l'affichage du DAW.
+
+Mesure initiale sur le sous-ensemble AVP Personal (sons isolés) : 787 événements de référence TEST, 886 attaques proposées, 750 appariées à ±50 ms. F1 attaques 0,897 ; exactitude de classe sur les attaques appariées 0,527 ; F1 classe + attaque 0,472. Ces résultats génériques sont insuffisants pour promettre une transcription fiable de toute voix.
+
+Un essai avec les trois premiers exemples de chaque classe de chaque personne TEST, puis classement des autres exemples avec ces seuls exemples personnels, donne 579/666 = 0,869 sur quatre classes. Cela utilise le début des mêmes enregistrements de répétitions, sans crash vocale et sans changement de séance : ce n'est pas une garantie sur la voix de l'utilisateur ni une mesure validant les cinq classes.
+
+Reproduction : fournir `BEATBOX_CORPUS` (racine AVP Personal), éventuellement `BEATBOX_MODEL_OUTPUT` et `BEATBOX_REPORT`, puis `gradlew testDebugUnitTest --tests '*BeatboxCorpusBenchmark*'`. Le benchmark est ignoré sans le corpus. Arrêter le démon Gradle après une exécution avec les variables de corpus.
+
+Sources : corpus AVP-LVT, Alejandro Delgado Luezas, CC BY 4.0, https://doi.org/10.5281/zenodo.5578744 ; méthode d'apprentissage personnel inspirée de BeatBox (AVI 2014), https://homes.cs.washington.edu/~jfogarty/publications/avi2014.pdf. Les crédits et la séparation entraînement/test sont embarqués dans `resources/beatbox/NOTICE.txt`.
+
+### Calage automatique du beatbox
+
+Après une capture ou un import Beatbox, le calage est activé automatiquement sur une grille de doubles-croches (quatre subdivisions par temps) au BPM choisi. Les frappes légèrement en avance ou en retard rejoignent la subdivision la plus proche. Le même résultat sert à la grille, à l'écoute, au MIDI et à l'envoi au projet. Les dates brutes sont conservées en mémoire, le calage est recalculé après changement de BPM ; vélocités, instruments, polyphonie et durées réelles des samples sont préservés. L'apprentissage vocal reste fondé sur les attaques brutes. Le tempo doit être choisi en accord avec le rythme joué : le calage ne devine pas un changement d'intention rythmique.
+
+### Apprentissage vocal et réécoute
+
+Le bouton compact « Mes sons », à côté du choix Beatbox, ouvre un panneau inférieur dédié. Chaque percussion propose un modèle sonore (sample de batterie), un enregistrement de dix répétitions espacées, une réécoute de la dernière prise validée et un réapprentissage indépendant. Une prise de moins de dix attaques conserve les anciens exemples et le précédent audio. Une prise valide remplace les exemples de cette seule percussion par dix descripteurs. Les profils historiques à trois exemples restent lisibles.
+
+Pour permettre la réécoute demandée, la prise d'apprentissage validée est désormais sauvegardée localement dans le stockage privé de l'application (`beatbox_KICK.wav`, etc., PCM mono 16 bits au taux de capture). Cela remplace la règle précédente « descripteurs seuls, aucune voix conservée » pour l'apprentissage uniquement. Les prises de rythme ordinaires restent en mémoire. La réécoute MediaPlayer est interrompue avant toute capture et en quittant l'écran ou l'application. Le panneau affiche cette conservation locale.
+
+### Réduction des confusions entre percussions
+
+Le classement personnalisé remplace maintenant les exemples génériques classe par classe dès qu'un son est appris : un profil partiel ne doit plus mélanger ses exemples d'une classe avec des centaines d'autres voix de cette même classe. Un score équilibré par percussion combine le voisin personnel le plus proche et le centre de ses exemples, plutôt qu'un vote global sensible au nombre d'exemples.
+
+`PersonalBeatboxMetric` standardise les 34 caractéristiques puis apprend leur covariance à l'intérieur des classes pour réduire le poids des variations vocales et des dimensions corrélées. Régularisation : 80 % de covariance interne + 20 % d'identité si chaque classe apprise possède au moins huit exemples ; repli diagonal régularisé pour les petits profils. Résolution par Cholesky en Kotlin pur, sans nouvelle dépendance Android. Le format des descripteurs et les apprentissages déjà enregistrés restent compatibles.
+
+La confiance compare le meilleur score au concurrent d'une autre percussion, et pénalise les sons éloignés de l'étendue du profil. Le générique garde ses décisions précédentes mais sa confiance est aussi limitée par la proximité du concurrent. Les cas ambigus restent proposés sur la grille et signalés « à vérifier ». Le panneau Mes sons signale les confusions répétées entre classes par un contrôle interne qui retire successivement chaque exemple de sa classe ; c'est un conseil de réapprentissage, pas une mesure indépendante. Ce contrôle se calcule hors du fil UI.
+
+Mesure sur les sept participants AVP TEST exclus de la sélection des paramètres (21 autres participants utilisés pour comparer les variantes) : avec trois exemples personnels/classe, 600/666 = 90,1 % contre 579/666 = 86,9 % avant ; avec dix exemples/classe, 452/470 = 96,2 % contre 449/470 = 95,5 % avant. Parmi les 367 propositions non signalées à vérifier, 366 correctes ; 103/470 restent signalées, les décisions ne sont pas supprimées. Les répétitions de calibration et d'évaluation viennent des mêmes fichiers de sons isolés, à quatre classes, sans crash : ce résultat n'est pas une garantie de performance sur une autre séance, une phrase rapide, un micro différent ou la voix de l'utilisateur. Le modèle générique conserve 52,7 % sur les attaques appariées du même TEST.
+
+Le benchmark compare la référence précédente figée dans `benchmark/LegacyBeatboxClassifier.kt` au nouveau classement, sur exactement les mêmes exemples. Les tests de régression couvrent les profils partiels, deux classes acoustiquement identiques, les sons éloignés du profil, la confiance générique et les cinq notes MIDI.
+
+### Crash retirée de la détection vocale
+
+À la demande de l'utilisateur, Beatbox reconnaît et apprend uniquement kick, snare, hi-hat fermé et hi-hat ouvert. La crash est exclue des exemples personnels, génériques, métriques et heuristiques, même si elle figure dans un ancien profil. Le panneau Mes sons la masque. Les anciens profils et fichiers vocaux restent conservés, et leurs quatre autres classes restent utilisables. La crash demeure jouable sur la batterie, exportable en MIDI 49/C#2 et sélectionnable par correction manuelle. Les résultats de corpus précédents documentent la version antérieure de la politique de classes.
+
+### Une snare ne doit pas produire plusieurs notes
+
+Le problème confirmé par l'utilisateur est un redéclenchement de l'attaque sur la queue bruitée d'une même snare. `BeatboxAnalyzer` conserve désormais l'enveloppe de l'événement précédent : après la réfractarité de 60 ms, une nouvelle attaque exige soit trois fenêtres de silence (~35 ms), soit un creux inférieur à 40 % du plus faible des deux pics et un nouveau pic atteignant au moins 55 % du précédent. Les fluctuations continues d'un « psh » restent donc dans le même segment avant extraction du timbre et classement. Les creux/silences sont suivis en temps linéaire, sans reconstruire des listes par candidat. Le volume maximal d'un segment est également limité à sa vraie fin, pas au prochain événement lointain.
+
+Tests de régression : une snare à souffle irrégulier donne une frappe ; cinq snares séparées donnent cinq frappes ; deux hi-hats et deux snares espacés de 100 ms restent distincts. Le modèle générique est recalculé avec cette segmentation sur les mêmes 21 participants AVP TRAIN (1008 exemples), toujours hors des sept participants TEST.
+
+Mesure d'attaques sur les 787 références AVP TEST : avant, 886 propositions / 750 appariées / 136 fausses attaques ; après, 758 / 731 / 27. Précision 96,4 %, rappel 92,9 %, F1 94,6 % (avant 89,7 % de F1). Le regroupement supprime donc 109 fausses attaques supplémentaires, au prix de 19 attaques de référence appariées en moins. Cette mesure porte sur des sons isolés du corpus, pas sur les coups réellement effectués par l'utilisateur. Classe générique sur attaques appariées : 56,8 % ; après dix exemples personnels par classe : 433/451 = 96,0 % sur les répétitions restantes des mêmes fichiers, sans autre séance ni crash.
+
+Les profils personnels existants restent lisibles. Un apprentissage réalisé avec des sous-fragments de snare peut être refait avec le bouton Recommencer de Mes sons pour apprendre les segments complets. Les WAV personnels ne sont jamais inclus dans les livrables. `BeatboxPersonalRecordingBenchmark` permet un diagnostic local facultatif via BEATBOX_PERSONAL_FOLDER et BEATBOX_PERSONAL_REPORT ; il est ignoré sans ces variables.
+
+### Beatbox « Un par un »
+
+Dans Beatbox, le choix Libre / Un par un ajoute un parcours guidé Snare → Kick → Hi-hat. L'utilisateur peut aussi choisir directement l'une de ces percussions ou le hi-hat ouvert ; la crash demeure exclue. Chaque prise est un essai distinct : écoute de la prise seule, Refaire (abandonne uniquement l'essai) ou Valider (remplace uniquement la couche de cette percussion). Les autres couches validées sont conservées. Les changements de mode et de percussion sont désactivés tant qu'un essai attend sa décision ; le brouillon n'est pas exportable. Le BPM peut changer pendant la réécoute et avant validation.
+
+La capture guidée reprend un décompte de quatre temps de Metronome, comme la Mélodie, mais sans clics pendant le jeu. L'origine sonore est placée dans la timeline du micro via AudioSource.audioPositionMsAt ; une source de test utilise quatre temps dans ses propres échantillons. Le décompte est coupé avant segmentation. Chaque couche commence au même zéro après le décompte, les silences initiaux sont conservés (une snare sur le deuxième temps n'est pas ramenée au premier). Les débuts sont calés sur la grille du BPM et la lecture utilise les samples existants.
+
+BeatboxClassifier.classifyForInstrument cherche la proximité avec les exemples de la percussion choisie, personnels ou génériques, et élargit sa tolérance de timbre. Les attaques acceptées conservent obligatoirement cette percussion même si le classement libre préférerait une autre classe. Ce mode ne génère pas une note à chaque bruit : segmentation avec silence, seuil RMS, protection contre les redéclenchements et refus des timbres très éloignés restent actifs. Valider une prise ne l'ajoute pas automatiquement au profil vocal afin de ne pas entraîner le mode libre sur des sons tolérés mais mal étiquetés. Les seuils du mode guidé restent à valider sur la voix de l'utilisateur.
+
+L'envoi d'un rythme guidé utilise ProjectsViewModel.addDrumLayers : une piste par percussion (Snare, Kick, Hi-hat, etc.), départ commun, BPM source conservé, noms uniques et sauvegarde JSON habituelle sans modification de format. L'export MIDI de la prise complète garde le canal 10. Les couches et l'essai restent en mémoire dans le ViewModel pendant les allers-retours, comme la prise habituelle.
+
+### Réécoute de la ligne guidée
+
+Un bouton pleine largeur « Écouter la ligne [percussion] » permet d'écouter la prise en essai, puis reste disponible après validation pour réécouter la ligne qui vient d'être faite. Sélectionner une percussion déjà validée permet d'écouter cette ligne seule. Le bouton inférieur est actif dès le premier essai ; il lit la ligne en essai, puis devient « Tout écouter » pour les couches validées. `playingLine` distingue l'écoute isolée de l'écoute d'ensemble ; passer de l'une à l'autre démarre directement la nouvelle écoute. Le résultat écouté est la ligne de batterie transcrite, au BPM choisi.
+
+### Seuil sonore du micro relevé
+
+Les captures Beatbox (libre, Un par un et apprentissage) utilisent un seuil d'attaque RMS de 0,03, dix fois le plancher de 0,003 utilisé auparavant, avec un pic minimal de 0,0375. Le bruit de fond peut relever davantage ce seuil. Les queues de son continuent d'être segmentées avec le seuil de fermeture inférieur, pour préserver le timbre et les résonances. Les imports et benchmarks conservent leur sensibilité précédente via le paramètre minimumRms de BeatboxAnalyzer. Un son insuffisant déclenche un message demandant de se rapprocher du micro. Le filtre mesure le niveau reçu, pas la distance : un bruit éloigné très fort peut toujours dépasser le seuil. Les chiffres de corpus décrivent l'analyse de fichiers, pas ce nouveau filtrage de capture rapprochée.
+
+### Métronome audible et filtrage de sa reprise
+
+Beatbox propose « Écouter le tempo · [BPM] » avant la prise et « Couper le métronome » pour arrêter cette préécoute. Un changement de BPM relance la préécoute au tempo choisi. Les prises libres et Un par un jouent désormais un clic continu au BPM de capture ; Un par un conserve ses quatre temps de décompte. L'apprentissage vocal reste sans clic sonore automatique. La lecture d'une ligne, l'enregistrement d'une nouvelle prise, les sons modèles et la sortie de l'écran arrêtent la préécoute isolée. L'arrêt d'une prise coupe son métronome. Le BPM reste verrouillé pendant la capture, comme auparavant.
+
+Le métronome Mélodie conserve son clic de bruit existant. Metronome(beatboxTone=true) utilise un sinus de 6 kHz à enveloppe sin² de 30 ms, gain 0,25 au temps accentué puis 0,15. BeatboxClickFilter applique deux filtres réjecteurs Q=8 à cette fréquence, et un réjecteur sur les deuxième et troisième harmoniques présentes sous Nyquist. Les états des filtres sont conservés d'un bloc micro à l'autre. Le filtrage a lieu dans BeatboxPipeline avant la mesure du niveau, le stockage PCM et la segmentation, dans toutes les captures (y compris apprentissage et sources contrôlées). Les imports restent inchangés. Le volume minimal élevé demandé précédemment reste actif.
+
+Cette réjection agit sur des fréquences étroites, jamais par suppression des fenêtres autour des temps : les coups joués exactement sur le métronome restent analysés. Les caractéristiques des anciens profils restent compatibles, mais des timbres très étroits près des fréquences retirées peuvent être atténués. Le filtrage n'est pas une annulation d'écho acoustique complète : distorsion, volume des haut-parleurs et acoustique réels restent à tester sur l'appareil de l'utilisateur.
+
+Tests ajoutés : clics forts avec écho sans note détectée, vraies percussions superposées aux clics conservées, dérive de fréquence ±40 Hz et continuité exacte entre blocs. Le test Android guidé vérifie aussi la préécoute du tempo, sa mise à jour en BPM et son arrêt. Les anciennes mesures de corpus restent des mesures d'analyse de fichiers ; elles ne valident pas une isolation acoustique complète sur un téléphone.

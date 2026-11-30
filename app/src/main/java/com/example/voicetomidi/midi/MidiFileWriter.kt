@@ -22,6 +22,10 @@ class MidiFileWriter(
     fun write(notes: List<NoteEvent>, pitchBends: List<PitchBendEvent> = emptyList()): ByteArray =
         writeEvents(buildEventList(notes, pitchBends, channel = 0), declarePitchBendRange = pitchBends.isNotEmpty())
 
+    /** Percussions General MIDI, sur le canal 10 (index 9). */
+    fun writeDrums(notes: List<NoteEvent>): ByteArray =
+        writeEvents(buildEventList(notes, emptyList(), channel = 9), declarePitchBendRange = false)
+
     /**
      * Plusieurs pistes dans un seul fichier, chacune sur son canal MIDI : elles
      * partagent le même tempo et la même horloge, donc jouent forcément

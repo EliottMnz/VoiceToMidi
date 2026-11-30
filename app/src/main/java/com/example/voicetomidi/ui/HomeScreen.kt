@@ -26,15 +26,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
-import com.example.voicetomidi.ui.theme.EmoCard
-import com.example.voicetomidi.ui.theme.ScreenHeader
 
 /** Les écrans de l'appli. */
 enum class Destination { HOME, COMPOSITION, PROJECT, MELODY, DRUMS }
 
 /**
  * Accueil : les trois modes. Mélodie est le mode qui marche aujourd'hui ;
- * Composition rassemble ce qu'on y envoie ; Drums arrive plus tard.
+ * Composition rassemble ce qu'on y envoie ; Drums permet de jouer une batterie.
  */
 @Composable
 fun HomeScreen(projectCount: Int, onOpen: (Destination) -> Unit, modifier: Modifier = Modifier) {
@@ -75,7 +73,6 @@ fun HomeScreen(projectCount: Int, onOpen: (Destination) -> Unit, modifier: Modif
             title = "Drums",
             subtitle = "Crée tes rythmes",
             icon = ::drawDrumsIcon,
-            badge = "Bientôt",
             onClick = { onOpen(Destination.DRUMS) }
         )
     }
@@ -157,25 +154,5 @@ private fun drawDrumsIcon(scope: DrawScope, color: Color) = with(scope) {
     val radius = size.width / 4.6f
     for (row in 0..1) for (col in 0..1) {
         drawCircle(color, radius, Offset(size.width * (0.25f + 0.5f * col), size.height * (0.25f + 0.5f * row)))
-    }
-}
-
-/** Mode Drums : pas encore là. */
-@Composable
-fun DrumsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp)
-    ) {
-        ScreenHeader(title = "Drums", onBack = onBack)
-        EmoCard(modifier = Modifier.padding(top = 16.dp)) {
-            Text("Bientôt", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Ici, tu pourras créer tes rythmes, puis les envoyer dans la composition avec tes mélodies.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }
