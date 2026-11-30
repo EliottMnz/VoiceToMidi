@@ -16,7 +16,13 @@ L'accueil propose trois modes :
   - **Export MIDI** au BPM de ton projet, ou **envoi dans la composition**.
   - **Mode démo** sans micro : des voix synthétiques, dont « Au clair de la lune ».
 - **Composition** : rassemble les mélodies qu'on y envoie (aperçu, écoute). Le but à terme est d'en faire un morceau complet.
-- **Drums** : bientôt.
+- **Drums** : une batterie jouable rouge mat (kick, snare, hi-hat et crash).
+  - Les frappes apparaissent sur une grille à quatre lignes.
+  - Maintenir le hi-hat l'ouvre ; un tap court le joue fermé.
+  - Enregistrement, écoute, tempo, calage, export MIDI et envoi dans un projet.
+  - **Beatbox** : enregistrement au micro ou import audio ; à l'arrêt, les attaques sont converties en percussions MIDI et automatiquement calées sur la grille du tempo choisi.
+  - **Mes sons** : dix exemples pour chacune des quatre percussions détectables (kick, snare, hi-hat fermé et ouvert). La crash reste jouable au pad mais est exclue de la reconnaissance vocale. La reconnaissance générique reste approximative.
+  - Toucher une frappe dans la grille permet de corriger son instrument ou de la supprimer.
 
 ## Installer le projet sur ton ordi
 
@@ -98,3 +104,9 @@ Le projet utilise Kotlin et Jetpack Compose.
 **[`CONTEXTE.md`](CONTEXTE.md)** : tout ce qu'il faut savoir pour développer une partie de l'appli (attentes, architecture, design, Composition, et la partie Drums à construire). À donner à ton agent IA si tu en utilises un.
 
 **[`docs/ETAT_DU_PROJET.md`](docs/ETAT_DU_PROJET.md)** explique tout en détail : le fonctionnement des algorithmes, les résultats mesurés, les limites connues et les pistes pour la suite.
+
+Dans Beatbox, le petit bouton **Mes sons** ouvre l'apprentissage : écoute du modèle, dix répétitions par instrument, réécoute de ta prise et réapprentissage séparé. Les prises validées sont conservées uniquement sur l'appareil pour leur réécoute.
+
+**Beatbox → Un par un** : enregistre séparément snare, kick puis hi-hat (ou choisis la percussion), après quatre temps de décompte. Écoute chaque prise, valide ou refais. La reconnaissance est plus tolérante et garde la percussion choisie ; les couches sont superposées et envoyées en pistes séparées dans la composition.
+
+Le bouton **Écouter le tempo** fait entendre le BPM avant de commencer. Le métronome accompagne les prises Beatbox libres et guidées ; son clic dédié est filtré dans le signal analysé pour limiter les notes parasites, y compris sur les temps où tu joues.

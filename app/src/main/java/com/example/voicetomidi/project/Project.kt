@@ -5,11 +5,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToLong
 import com.example.voicetomidi.notes.quantize
+import com.example.voicetomidi.drums.quantizeDrums
+import com.example.voicetomidi.drums.DrumInstrument
 
-/** D'où vient une piste. Les drums arriveront plus tard. */
+/** D'où vient une piste : mélodie ou batterie. */
 enum class TrackKind { MELODY, DRUMS }
 
-/** Une piste d'un projet : une mélodie (plus tard, des drums). */
+/** Une piste d'un projet : mélodie ou batterie. */
 data class ProjectTrack(
     val id: Long,
     val name: String,
@@ -26,11 +28,21 @@ data class ProjectTrack(
     /** Change la durée musicale sans toucher aux notes sources, même après plusieurs changements de BPM. */
     fun notesAtTempo(bpm: Int): List<NoteEvent> = notes.map { note ->
         val start = scaleTime(note.startTimeMs, sourceBpm, bpm)
-        note.copy(startTimeMs = start, endTimeMs = scaleTime(note.endTimeMs, sourceBpm, bpm).coerceAtLeast(start + 1))
+        val end = if (kind == TrackKind.DRUMS) {
+            start + (DrumInstrument.fromMidi(note.midiNote)?.durationMs ?: note.durationMs.coerceAtLeast(1))
+        } else scaleTime(note.endTimeMs, sourceBpm, bpm).coerceAtLeast(start + 1)
+        note.copy(startTimeMs = start, endTimeMs = end)
     }
 
+    /** La résonance des samples de batterie ne raccourcit pas lorsque le BPM augmente. */
+    fun durationAtTempo(bpm: Int): Long = notes.maxOfOrNull { note ->
+        if (kind == TrackKind.DRUMS) scaleTime(note.startTimeMs, sourceBpm, bpm) +
+            (DrumInstrument.fromMidi(note.midiNote)?.durationMs ?: note.durationMs.coerceAtLeast(1))
+        else scaleTime(note.endTimeMs, sourceBpm, bpm)
+    } ?: 0L
+
     /** La grille se calcule dans le tempo source : le résultat reste calé à tous les tempos du projet. */
-    fun alignedToGrid(): ProjectTrack = copy(notes = quantize(notes, sourceBpm))
+    fun alignedToGrid(): ProjectTrack = copy(notes = if (kind == TrackKind.DRUMS) quantizeDrums(notes, sourceBpm) else quantize(notes, sourceBpm))
 }
 
 /** Un projet de la composition : des pistes qui jouent ensemble. */
@@ -40,7 +52,7 @@ data class Project(
     val tracks: List<ProjectTrack> = emptyList(),
     val bpm: Int = DEFAULT_PROJECT_BPM
 ) {
-    val durationMs: Long get() = tracks.maxOfOrNull { scaleTime(it.durationMs, it.sourceBpm, bpm) } ?: 0L
+    val durationMs: Long get() = tracks.maxOfOrNull { it.durationAtTempo(bpm) } ?: 0L
 
     /** Nom de la prochaine mélodie : "Mélodie 1", "Mélodie 2"... sans doublon même après un retrait. */
     fun nextMelodyName(): String {

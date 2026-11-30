@@ -1,5 +1,7 @@
 package com.example.voicetomidi.audio
 
+import com.example.voicetomidi.drums.DrumInstrument
+import com.example.voicetomidi.drums.DrumSampleBank
 import com.example.voicetomidi.notes.NoteEvent
 import com.example.voicetomidi.notes.PitchBendEvent
 import com.example.voicetomidi.project.DEFAULT_PROJECT_BPM
@@ -16,8 +18,11 @@ import kotlin.math.tanh
  * suivent les échantillons audio. Accélérer ne transpose donc jamais les notes.
  * Les notes reçues sont exprimées au tempo de référence de 120 BPM.
  */
-class TempoRenderer(notes: List<NoteEvent>, fromMs: Double = 0.0, bends: List<PitchBendEvent> = emptyList()) {
+class TempoRenderer(notes: List<NoteEvent>, fromMs: Double = 0.0, bends: List<PitchBendEvent> = emptyList(), drumNotes: List<NoteEvent> = emptyList()) {
     private val notes = notes.sortedBy { it.startTimeMs }
+    private val drums = drumNotes.sortedBy { it.startTimeMs }
+    private var nextDrum = 0
+    private val percussion = mutableListOf<DrumVoice>()
     private val bends = bends.sortedBy { it.timestampMs }
     private var nextBend = 0
     private var bend = 1.0
@@ -25,11 +30,12 @@ class TempoRenderer(notes: List<NoteEvent>, fromMs: Double = 0.0, bends: List<Pi
     private val voices = mutableListOf<Voice>()
     var positionMs: Double = fromMs
         private set
-    val durationMs: Double = (notes.maxOfOrNull { it.endTimeMs } ?: 0L).toDouble()
+    val durationMs: Double = maxOf(notes.maxOfOrNull { it.endTimeMs } ?: 0L, drumNotes.maxOfOrNull { it.endTimeMs } ?: 0L).toDouble()
     @Volatile var bpm: Int = DEFAULT_PROJECT_BPM
-    val finished: Boolean get() = nextNote == notes.size && voices.isEmpty()
+    val finished: Boolean get() = nextNote == notes.size && voices.isEmpty() && nextDrum == drums.size && percussion.isEmpty()
 
     init {
+        while (nextDrum < drums.size && drums[nextDrum].startTimeMs < fromMs) nextDrum++
         // Un seek au milieu d'une note la rejoue, sans rejouer toutes les attaques précédentes.
         while (nextNote < this.notes.size && this.notes[nextNote].startTimeMs < fromMs) {
             val note = this.notes[nextNote++]
@@ -47,7 +53,21 @@ class TempoRenderer(notes: List<NoteEvent>, fromMs: Double = 0.0, bends: List<Pi
             while (nextBend < bends.size && bends[nextBend].timestampMs <= positionMs) {
                 bend = 2.0.pow(((bends[nextBend++].value - 8192) / 8192.0 * 2) / 12)
             }
+            while (nextDrum < drums.size && drums[nextDrum].startTimeMs <= positionMs) {
+                val note = drums[nextDrum++]
+                val instrument = DrumInstrument.fromMidi(note.midiNote)
+                if (instrument != null) {
+                    if (instrument.lane == 1) percussion.removeAll { it.instrument.lane == 1 }
+                    percussion += DrumVoice(instrument, note.velocity)
+                }
+            }
             var sample = 0.0
+            val drumIterator = percussion.iterator()
+            while (drumIterator.hasNext()) {
+                val voice = drumIterator.next()
+                sample += voice.sample()
+                if (voice.done) drumIterator.remove()
+            }
             val iterator = voices.iterator()
             while (iterator.hasNext()) {
                 val voice = iterator.next()
@@ -57,6 +77,13 @@ class TempoRenderer(notes: List<NoteEvent>, fromMs: Double = 0.0, bends: List<Pi
             output[i] = (tanh(sample * 0.22) * Short.MAX_VALUE).toInt().toShort()
             positionMs += step
         }
+    }
+
+    private class DrumVoice(val instrument: DrumInstrument, private val velocity: Int) {
+        private val samples = DrumSampleBank.samples(instrument)
+        private var index = 0
+        val done: Boolean get() = index >= samples.size
+        fun sample(): Double = samples[index++].toDouble() / Short.MAX_VALUE * 2.8 * velocity / 127.0
     }
 
     private class Voice(private val note: NoteEvent) {

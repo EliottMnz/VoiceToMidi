@@ -107,6 +107,35 @@ class ProjectsViewModel : ViewModel() {
         return name
     }
 
+    /** Ajoute une piste de batterie sans confondre ses hauteurs GM avec des notes de piano. */
+    fun addDrums(projectId: Long, notes: List<NoteEvent>, sourceBpm: Int): String {
+        val project = project(projectId) ?: return "Drums"
+        val used = project.tracks.map { it.name }.toSet()
+        val name = generateSequence(1) { it + 1 }.map { "Drums $it" }.first { it !in used }
+        val track = ProjectTrack(newId(), name, TrackKind.DRUMS, notes, sourceBpm = sourceBpm)
+        updateProject(projectId) { it.copy(tracks = it.tracks + track) }
+        restartIfPlaying(projectId)
+        return name
+    }
+
+    /** Les couches du mode guidé deviennent des pistes séparées, avec leur départ musical commun. */
+    fun addDrumLayers(projectId: Long, notes: List<NoteEvent>, sourceBpm: Int): List<String> {
+        val project = project(projectId) ?: return emptyList()
+        val used = project.tracks.map { it.name }.toMutableSet()
+        val order = listOf(38, 36, 42, 46, 49)
+        val tracks = notes.groupBy { it.midiNote }.entries.sortedBy { order.indexOf(it.key) }.map { (midi, events) ->
+            val label = com.example.voicetomidi.drums.DrumInstrument.fromMidi(midi)?.label ?: "Drums"
+            val name = if (label !in used) label else generateSequence(2) { it + 1 }.map { "$label $it" }.first { it !in used }
+            used += name
+            ProjectTrack(newId(), name, TrackKind.DRUMS, events, sourceBpm = sourceBpm)
+        }
+        if (tracks.isNotEmpty()) {
+            updateProject(projectId) { it.copy(tracks = it.tracks + tracks) }
+            restartIfPlaying(projectId)
+        }
+        return tracks.map { it.name }
+    }
+
     fun toggleMute(projectId: Long, trackId: Long) {
         updateProject(projectId) { project ->
             project.copy(tracks = project.tracks.map { if (it.id == trackId) it.copy(muted = !it.muted) else it })
@@ -181,8 +210,9 @@ class ProjectsViewModel : ViewModel() {
         if (audible.isEmpty() || project.durationMs == 0L) return
         val start = if (fromMs >= project.durationMs) 0L else fromMs
         val audio = try {
-            TempoPlayer(audible.flatMap { it.notesAtTempo(DEFAULT_PROJECT_BPM) },
-                start.toDouble() * project.bpm / DEFAULT_PROJECT_BPM, project.bpm)
+            TempoPlayer(audible.filter { it.kind == TrackKind.MELODY }.flatMap { it.notesAtTempo(DEFAULT_PROJECT_BPM) },
+                start.toDouble() * project.bpm / DEFAULT_PROJECT_BPM, project.bpm,
+                drumNotes = audible.filter { it.kind == TrackKind.DRUMS }.flatMap { it.notesAtTempo(DEFAULT_PROJECT_BPM) })
         } catch (e: Exception) {
             _uiState.update { it.copy(errorMessage = "Écoute impossible : ${e.message}") }
             return

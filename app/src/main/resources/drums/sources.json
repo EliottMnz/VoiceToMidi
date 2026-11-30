@@ -1,0 +1,52 @@
+[
+  {
+    "instrument": "crash",
+    "source": "18 in crash4.wav",
+    "source_sha256": "ac1aa5efbacbd9fdcfe21176c2847a35b87965ddc3ba02af8051c15b41840b64",
+    "file": "crash.wav",
+    "frames": 353741,
+    "sample_rate": 44100,
+    "channels": 1,
+    "duration_seconds": 8.021337868480726
+  },
+  {
+    "instrument": "closed_hat",
+    "source": "hh - broken ✱ umbra.wav",
+    "source_sha256": "a58f4fd1a59768437a6d8bf76a5aa593e34905cca7a5329103d98d03d41683a8",
+    "file": "closed_hat.wav",
+    "frames": 2972,
+    "sample_rate": 44100,
+    "channels": 1,
+    "duration_seconds": 0.0673922902494331
+  },
+  {
+    "instrument": "kick",
+    "source": "kick - stare ✱ umbra.wav",
+    "source_sha256": "2ecc5c78e0d70a71129188064953daf4e3e28be10c61366cbc93fb459fd3a1ad",
+    "file": "kick.wav",
+    "frames": 11773,
+    "sample_rate": 44100,
+    "channels": 1,
+    "duration_seconds": 0.2669614512471655
+  },
+  {
+    "instrument": "open_hat",
+    "source": "OH - SHADY ◦ astral.wav",
+    "source_sha256": "ad84600b204a05c98d8241b75383d92cdbd4eb9529de2f62c1d39c36df7e6312",
+    "file": "open_hat.wav",
+    "frames": 20128,
+    "sample_rate": 44100,
+    "channels": 1,
+    "duration_seconds": 0.45641723356009073
+  },
+  {
+    "instrument": "snare",
+    "source": "snare - hidden ✱ umbra.wav",
+    "source_sha256": "47f6938362abf9c217009369c0bd5cff443bd0b3a790122f6a60bd295e035c44",
+    "file": "snare.wav",
+    "frames": 4147,
+    "sample_rate": 44100,
+    "channels": 1,
+    "duration_seconds": 0.09403628117913833
+  }
+]

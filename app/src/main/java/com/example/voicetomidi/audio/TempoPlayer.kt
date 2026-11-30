@@ -9,8 +9,8 @@ import com.example.voicetomidi.notes.PitchBendEvent
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /** Lecture en flux : le changement de tempo ne recharge aucun fichier et conserve la pulsation. */
-class TempoPlayer(notes: List<NoteEvent>, fromMs: Double, bpm: Int, bends: List<PitchBendEvent> = emptyList()) {
-    private val renderer = TempoRenderer(notes, fromMs, bends).also { it.bpm = bpm }
+class TempoPlayer(notes: List<NoteEvent>, fromMs: Double, bpm: Int, bends: List<PitchBendEvent> = emptyList(), drumNotes: List<NoteEvent> = emptyList()) {
+    private val renderer = TempoRenderer(notes, fromMs, bends, drumNotes).also { it.bpm = bpm }
     private val format = AudioFormat.Builder()
         .setSampleRate(TempoRenderer.SAMPLE_RATE)
         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
@@ -37,7 +37,7 @@ class TempoPlayer(notes: List<NoteEvent>, fromMs: Double, bpm: Int, bends: List<
         if (released) return anchor.positionMs
         val frame = try { track.playbackHeadPosition.toLong() and 0xffffffffL } catch (_: IllegalStateException) { return anchor.positionMs }
         while (blocks.peek()?.frame?.let { it <= frame } == true) anchor = blocks.poll() ?: anchor
-        return (anchor.positionMs + (frame - anchor.frame).coerceAtLeast(0) * anchor.step).coerceAtMost(renderer.durationMs)
+        return (anchor.positionMs + (frame - anchor.frame).coerceAtLeast(0) * anchor.step)
     }
 
     fun setTempo(bpm: Int) { renderer.bpm = bpm }

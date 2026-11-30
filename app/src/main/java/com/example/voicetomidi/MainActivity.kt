@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
                     // Projet ouvert, et projet qui a lancé le mode Mélodie (« Ajouter une mélodie »).
                     var openProjectId by rememberSaveable { mutableStateOf<Long?>(null) }
                     var melodyTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
+                    var drumsTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
                     // Partagée par tous les modes : chacun peut y envoyer ses pistes.
                     val projects: ProjectsViewModel = viewModel()
                     projects.attach(filesDir, cacheDir)
@@ -60,13 +61,15 @@ class MainActivity : ComponentActivity() {
                         when (destination) {
                             Destination.PROJECT -> destination = Destination.COMPOSITION
                             Destination.MELODY -> melodyTargetId?.let(openProject) ?: goHome()
+                            Destination.DRUMS -> drumsTargetId?.let(openProject) ?: goHome()
                             else -> goHome()
                         }
                     }
                     // Profondeur de chaque écran : on avance vers la droite, on revient vers la gauche.
                     fun depth(screen: Destination) = when (screen) {
                         Destination.HOME -> 0
-                        Destination.COMPOSITION, Destination.DRUMS -> 1
+                        Destination.COMPOSITION -> 1
+                        Destination.DRUMS -> if (drumsTargetId != null) 3 else 1
                         Destination.PROJECT -> 2
                         Destination.MELODY -> if (melodyTargetId != null) 3 else 1
                     }
@@ -91,6 +94,7 @@ class MainActivity : ComponentActivity() {
                                 projectCount = projectsState.projects.size,
                                 onOpen = {
                                     melodyTargetId = null
+                                    drumsTargetId = null
                                     destination = it
                                 }
                             )
@@ -112,9 +116,14 @@ class MainActivity : ComponentActivity() {
                                 onAddMelody = {
                                     melodyTargetId = openProjectId
                                     destination = Destination.MELODY
+                                },
+                                onAddDrums = {
+                                    drumsTargetId = openProjectId
+                                    destination = Destination.DRUMS
                                 }
                             )
-                            Destination.DRUMS -> DrumsScreen(onBack = goHome)
+                            Destination.DRUMS -> DrumsScreen(projects = projects, targetProjectId = drumsTargetId,
+                                onBack = back, onSentToTarget = back)
                         }
                     }
                 }

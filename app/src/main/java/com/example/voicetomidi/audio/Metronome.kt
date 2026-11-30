@@ -14,8 +14,8 @@ import kotlin.random.Random
  * Métronome joué pendant une prise : [countIn] clics de décompte, puis des
  * clics continus si [keepClicking], sinon du silence.
  *
- * Le clic est un bref bruit (~15 ms) et non un bip : un bip a une hauteur,
- * que le micro capterait et que YIN prendrait pour une note à chaque temps.
+ * Le clic par défaut est un bref bruit (~15 ms), sans hauteur que YIN pourrait prendre pour une note.
+ * Le mode Beatbox choisit un clic tonal dédié, retiré du micro par BeatboxClickFilter.
  *
  * Le son est écrit d'avance dans un flux continu, donc le temps n°k sort au
  * k-ième "framesPerBeat" : avec l'horloge du haut-parleur
@@ -23,7 +23,7 @@ import kotlin.random.Random
  * instant chaque clic a été *entendu* — c'est ce qui permet de placer les
  * temps dans l'enregistrement pour la quantification.
  */
-class Metronome(private val sampleRate: Int = 44100) {
+class Metronome(private val sampleRate: Int = 44100, private val beatboxTone: Boolean = false) {
 
     @Volatile
     private var outputTimestamp: Pair<Long, Long>? = null
@@ -57,8 +57,9 @@ class Metronome(private val sampleRate: Int = 44100) {
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
         latencyGuessNanos = minBuffer.toLong() / 2 * 1_000_000_000L / sampleRate
-        val accent = beat(CLICK_GAIN)
-        val click = beat(CLICK_GAIN * 0.6f)
+        val gain = if (beatboxTone) 0.25f else CLICK_GAIN
+        val accent = beat(gain)
+        val click = beat(gain * 0.6f)
         val silence = ShortArray(framesPerBeat)
         outputTimestamp = null
         running = true
@@ -112,7 +113,7 @@ class Metronome(private val sampleRate: Int = 44100) {
 
     /** Un temps : le clic, puis silence jusqu'au temps suivant. */
     private fun beat(gain: Float): ShortArray {
-        val click = metronomeClick(sampleRate, gain)
+        val click = if (beatboxTone) beatboxMetronomeClick(sampleRate, gain) else metronomeClick(sampleRate, gain)
         return ShortArray(framesPerBeat) { i -> click.getOrElse(i) { 0f }.times(Short.MAX_VALUE).toInt().toShort() }
     }
 
@@ -129,3 +130,15 @@ internal fun metronomeClick(sampleRate: Int, gain: Float): FloatArray {
     val clickFrames = sampleRate * CLICK_MS / 1000
     return FloatArray(clickFrames) { i -> (random.nextFloat() * 2 - 1) * gain * exp(-i * 6.0 / clickFrames).toFloat() }
 }
+
+/** Clic de batterie à fréquence dédiée, avec bords doux pour limiter l'étalement spectral et les reprises. */
+internal fun beatboxMetronomeClick(sampleRate: Int, gain: Float): FloatArray {
+    val frames = (sampleRate * 0.030).toInt().coerceAtLeast(2)
+    val frequency = beatboxClickFrequency(sampleRate)
+    return FloatArray(frames) { i ->
+        val envelope = kotlin.math.sin(Math.PI * i / (frames - 1)).let { it * it }
+        (kotlin.math.sin(2 * Math.PI * frequency * i / sampleRate) * envelope * gain).toFloat()
+    }
+}
+
+internal fun beatboxClickFrequency(sampleRate: Int): Double = minOf(6000.0, sampleRate * 0.35)
